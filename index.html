@@ -1,0 +1,1195 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <meta name="color-scheme" content="light dark">
+    <meta id="metaThemeColor" name="theme-color" content="#e4e7eb">
+    <meta name="application-name" content="Admin Nazam Aceh">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="Admin Nazam">
+    <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
+    <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+    <link rel="manifest" href="manifest.json">
+    <script>
+    (function () {
+      var LIGHT_BG = "#e4e7eb";
+      var DARK_BG  = "#181c24";
+
+      function systemIsDark() {
+        try {
+          return !!(window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches);
+        } catch (e) {
+          return false;
+        }
+      }
+
+      try {
+        if (localStorage.getItem("lyric_theme_ver") !== "3") {
+          localStorage.setItem("lyric_theme_mode", "system");
+          localStorage.setItem("lyric_theme_ver", "3");
+        }
+      } catch (e) {}
+
+      function getInitialDark() {
+        try {
+          var mode = localStorage.getItem("lyric_theme_mode") || "system";
+          if (mode === "system") return systemIsDark();
+          if (mode === "auto") {
+            var h = new Date().getHours();
+            return (h < 6 || h >= 18);
+          }
+          return localStorage.getItem("lyric_theme_manual") === "dark";
+        } catch (e) {
+          return systemIsDark();
+        }
+      }
+
+      var initDark = getInitialDark();
+      var initBg = initDark ? DARK_BG : LIGHT_BG;
+
+      document.documentElement.setAttribute("data-theme", initDark ? "dark" : "light");
+      document.documentElement.classList.toggle("dark-theme", initDark);
+      document.documentElement.style.colorScheme = initDark ? "dark" : "light";
+      document.documentElement.style.backgroundColor = initBg;
+
+      var metaEl = document.getElementById("metaThemeColor");
+      if (metaEl) metaEl.setAttribute("content", initBg);
+
+      if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost")) {
+        window.addEventListener("load", function () {
+          navigator.serviceWorker.register("sw.js").catch(function () {});
+        });
+      }
+    })();
+    </script>
+    <title>Nazam & Lirik Aceh - Portal Admin</title>
+    <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&family=Lora:ital,wght@0,400;0,600;1,400&family=Amiri:wght@400;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js";
+        import { getFirestore, collection, getDocs, addDoc, updateDoc, deleteDoc, doc, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
+        import { getAuth, signInWithEmailAndPassword, signOut, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-auth.js";
+        window.firebaseModules = {
+            initializeApp, getFirestore, collection, getDocs, addDoc, updateDoc, deleteDoc, doc, serverTimestamp,
+            getAuth, signInWithEmailAndPassword, signOut, onAuthStateChanged
+        };
+        window.dispatchEvent(new Event('firebase-ready'));
+    </script>
+    <style>
+        :root,
+        :root:not([data-theme="dark"]) {
+            color-scheme: light;
+            --bg-main: #e4e7eb;
+            --text-main: #2d3748;
+            --shadow-light: -4px -4px 8px rgba(255, 255, 255, 0.9);
+            --shadow-dark: 4px 4px 8px rgba(163, 177, 198, 0.7);
+            --inset-light: inset 3px 3px 6px rgba(163, 177, 198, 0.5), inset -3px -3px 6px rgba(255, 255, 255, 0.8);
+            --accent: #4f46e5;
+        }
+
+        :root[data-theme="dark"],
+        .dark-theme {
+            color-scheme: dark;
+            --bg-main: #181c24;
+            --text-main: #e2e8f0;
+            --shadow-light: -3px -3px 8px rgba(255, 255, 255, 0.04);
+            --shadow-dark: 4px 4px 10px rgba(0, 0, 0, 0.8);
+            --inset-light: inset 3px 3px 6px rgba(0, 0, 0, 0.6), inset -3px -3px 6px rgba(255, 255, 255, 0.05);
+            --accent: #6366f1;
+        }
+
+        html, body {
+            background-color: var(--bg-main);
+            color: var(--text-main);
+            font-family: 'Plus Jakarta Sans', sans-serif;
+            transition: background-color 0.25s ease, color 0.25s ease;
+        }
+
+        .app-top-bar {
+            background-color: var(--bg-main);
+            padding-top: calc(env(safe-area-inset-top, 0px) + 0.35rem);
+            transition: background-color 0.25s ease;
+        }
+
+        .app-bottom-nav {
+            background-color: var(--bg-main);
+            padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 0.35rem);
+            transition: background-color 0.25s ease;
+        }
+
+        .neu-card {
+            background: var(--bg-main);
+            box-shadow: var(--shadow-dark), var(--shadow-light);
+            border-radius: 1rem;
+        }
+
+        .neu-btn {
+            background: var(--bg-main);
+            box-shadow: var(--shadow-dark), var(--shadow-light);
+            transition: transform 0.15s ease;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 0.45rem;
+            cursor: pointer;
+        }
+        .neu-btn:active, .neu-btn.active {
+            box-shadow: var(--inset-light);
+            transform: translateY(1px);
+        }
+        .neu-btn:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+        }
+
+        .btn-icon {
+            width: 2.5rem;
+            height: 2.5rem;
+            border-radius: 0.85rem;
+            font-size: 0.875rem;
+            flex-shrink: 0;
+        }
+
+        .btn-action {
+            height: 2.5rem;
+            padding: 0 1rem;
+            border-radius: 0.85rem;
+            font-size: 0.75rem;
+            font-weight: 600;
+            white-space: nowrap;
+        }
+
+        .neu-input {
+            background: var(--bg-main);
+            box-shadow: var(--inset-light);
+            border: none;
+            outline: none;
+        }
+
+        .neu-inset {
+            background: var(--bg-main);
+            box-shadow: var(--inset-light);
+            border-radius: 1rem;
+        }
+
+        .neu-out-emboss {
+            background: var(--bg-main);
+            box-shadow: var(--shadow-dark), var(--shadow-light);
+            border-radius: 0.65rem;
+            padding: 0.5rem 0.75rem;
+            margin-bottom: 0.25rem;
+        }
+
+        .neu-in-emboss {
+            background: var(--bg-main);
+            box-shadow: var(--inset-light);
+            border-radius: 0.65rem;
+            padding: 0.5rem 0.75rem;
+            margin-bottom: 0.25rem;
+        }
+
+        .neu-none {
+            background: transparent;
+            box-shadow: none;
+            padding: 0.25rem 0.35rem;
+            margin-bottom: 0.2rem;
+        }
+
+        .font-lora { font-family: 'Lora', serif; }
+        .font-amiri { font-family: 'Amiri', serif; }
+        .font-sans-custom { font-family: 'Plus Jakarta Sans', sans-serif; }
+
+        .lyric-paragraph {
+            width: 100%;
+            display: block;
+            line-height: 1.75;
+        }
+
+        @keyframes slideUp {
+            from { transform: translateY(16px); opacity: 0; }
+            to { transform: translateY(0); opacity: 1; }
+        }
+        .animate-slide-up {
+            animation: slideUp 0.2s ease-out forwards;
+        }
+    </style>
+</head>
+<body class="min-h-screen pb-24">
+
+    <!-- LOGIN GATE ADMIN -->
+    <div id="adminLoginGate" class="min-h-screen flex items-center justify-center p-4">
+        <div class="neu-card w-full max-w-md p-6 md:p-8 space-y-5 animate-slide-up">
+            <div class="flex items-center justify-between">
+                <div class="w-12 h-12 neu-inset rounded-2xl flex items-center justify-center text-indigo-500 text-lg">
+                    <i class="fa-solid fa-shield-halved"></i>
+                </div>
+                <button type="button" onclick="toggleThemeMode()" class="neu-btn btn-icon" title="Ganti Tema">
+                    <i id="loginThemeIcon" class="fa-solid fa-moon"></i>
+                </button>
+            </div>
+
+            <div>
+                <span class="text-[10px] font-bold uppercase tracking-wider text-indigo-500">Panel Pengelola</span>
+                <h1 class="text-xl font-bold mt-0.5">Portal Admin Nazam Aceh</h1>
+                <p class="text-xs opacity-70 mt-1">Masuk dengan akun Firebase Admin untuk mengelola lirik & nazam.</p>
+            </div>
+
+            <form id="loginForm" onsubmit="handleAdminLogin(event)" class="space-y-4">
+                <div>
+                    <label class="text-xs font-semibold opacity-80 block mb-1.5">Email Admin</label>
+                    <input type="email" id="adminEmail" required autocomplete="email" placeholder="admin@domain.com" class="w-full h-11 px-3.5 neu-input rounded-xl text-sm">
+                </div>
+                <div>
+                    <label class="text-xs font-semibold opacity-80 block mb-1.5">Kata Sandi</label>
+                    <div class="relative flex items-center">
+                        <input type="password" id="adminPassword" required autocomplete="current-password" placeholder="••••••••" class="w-full h-11 pl-3.5 pr-11 neu-input rounded-xl text-sm">
+                        <button type="button" onclick="togglePasswordVisibility()" class="absolute right-2 w-8 h-8 rounded-lg flex items-center justify-center text-xs opacity-70">
+                            <i id="pwdEyeIcon" class="fa-regular fa-eye"></i>
+                        </button>
+                    </div>
+                </div>
+                <button type="submit" id="loginSubmitBtn" class="neu-btn btn-action w-full !h-11 text-indigo-500 font-bold text-sm">
+                    <i class="fa-solid fa-right-to-bracket"></i>
+                    <span>Masuk ke Portal Admin</span>
+                </button>
+            </form>
+
+            <div id="loginStatusBox" class="hidden neu-inset p-3 text-xs text-red-500 font-medium"></div>
+        </div>
+    </div>
+
+    <!-- MAIN ADMIN CONTAINER -->
+    <div id="mainApp" class="max-w-4xl mx-auto p-4 md:p-6 space-y-5 hidden">
+        
+        <header class="app-top-bar sticky top-0 z-30 flex items-center justify-between pb-2">
+            <div class="min-w-0 pr-3">
+                <div class="flex items-center gap-2">
+                    <h1 class="text-xl md:text-2xl font-bold tracking-tight truncate">Admin Nazam Aceh</h1>
+                    <span class="text-[10px] font-bold uppercase px-2 py-0.5 neu-inset rounded-md text-indigo-500 shrink-0">Admin</span>
+                </div>
+                <div class="flex items-center gap-2 mt-0.5">
+                    <span id="syncStatusDot" class="w-2 h-2 rounded-full bg-amber-500 inline-block shrink-0"></span>
+                    <p class="text-xs opacity-70 truncate" id="syncStatusText">Menghubungkan...</p>
+                </div>
+            </div>
+            <div class="flex items-center gap-2 shrink-0">
+                <button type="button" onclick="installWebApp()" class="btn-install neu-btn btn-icon text-indigo-500" title="Pasang PWA">
+                    <i class="fa-solid fa-download"></i>
+                </button>
+                <button type="button" onclick="syncFromCloud(true)" class="neu-btn btn-icon" title="Sinkronkan Server">
+                    <i id="syncIcon" class="fa-solid fa-rotate"></i>
+                </button>
+                <button type="button" onclick="toggleThemeMode()" class="neu-btn btn-icon" title="Ganti Tema">
+                    <i id="themeIcon" class="fa-solid fa-moon"></i>
+                </button>
+                <button type="button" onclick="handleAdminLogout()" class="neu-btn btn-icon text-red-500" title="Keluar Admin">
+                    <i class="fa-solid fa-right-from-bracket"></i>
+                </button>
+            </div>
+        </header>
+
+        <!-- STATS RINGKAS -->
+        <div class="grid grid-cols-3 gap-3">
+            <div class="neu-card p-3.5 text-center">
+                <span class="text-[10px] font-bold uppercase tracking-wider opacity-60 block">Total Judul</span>
+                <span id="statTotalLyrics" class="text-lg md:text-xl font-bold text-indigo-500 mt-0.5 block">0</span>
+            </div>
+            <div class="neu-card p-3.5 text-center">
+                <span class="text-[10px] font-bold uppercase tracking-wider opacity-60 block">Kategori</span>
+                <span id="statTotalCats" class="text-lg md:text-xl font-bold mt-0.5 block">0</span>
+            </div>
+            <div class="neu-card p-3.5 text-center">
+                <span class="text-[10px] font-bold uppercase tracking-wider opacity-60 block">Teks Arab</span>
+                <span id="statArabicCount" class="text-lg md:text-xl font-bold text-emerald-500 mt-0.5 block">0</span>
+            </div>
+        </div>
+
+        <!-- NAVIGASI TAB ADMIN -->
+        <nav class="app-bottom-nav grid grid-cols-3 gap-2.5 p-1.5 neu-inset rounded-2xl">
+            <button type="button" onclick="switchTab('manage')" id="nav-manage" class="neu-btn h-12 rounded-xl font-semibold text-xs active flex-col !gap-1">
+                <i class="fa-solid fa-list-check text-sm"></i>
+                <span>Kelola Data</span>
+            </button>
+            <button type="button" onclick="openCreateEditor()" id="nav-editor" class="neu-btn h-12 rounded-xl font-semibold text-xs flex-col !gap-1 text-indigo-500">
+                <i class="fa-solid fa-plus text-sm"></i>
+                <span>Tambah Baru</span>
+            </button>
+            <button type="button" onclick="switchTab('backup')" id="nav-backup" class="neu-btn h-12 rounded-xl font-semibold text-xs flex-col !gap-1">
+                <i class="fa-solid fa-database text-sm"></i>
+                <span>Backup & Pengaturan</span>
+            </button>
+        </nav>
+
+        <!-- VIEW: KELOLA DATA (CRUD LIST) -->
+        <section id="view-manage" class="space-y-4">
+            <div class="neu-inset px-3 h-12 flex items-center gap-2.5">
+                <i class="fa-solid fa-magnifying-glass text-sm opacity-60"></i>
+                <input type="text" id="adminSearchInput" oninput="renderAdminList()" placeholder="Cari judul, kategori, atau isi lirik..." class="w-full bg-transparent text-sm outline-none">
+                <button type="button" onclick="clearAdminSearch()" id="clearAdminSearchBtn" class="hidden neu-btn w-8 h-8 rounded-lg text-xs opacity-80">
+                    <i class="fa-solid fa-xmark"></i>
+                </button>
+            </div>
+
+            <div id="categoryFilterBar" class="flex items-center gap-2 overflow-x-auto py-1"></div>
+
+            <div class="flex items-center justify-between">
+                <h3 class="font-bold text-sm uppercase tracking-wider opacity-80">Daftar Koleksi</h3>
+                <span id="filteredCountLabel" class="text-xs opacity-60">0 Judul</span>
+            </div>
+
+            <div id="adminLyricsList" class="space-y-3"></div>
+        </section>
+
+        <!-- VIEW: EDITOR TAMBAH / EDIT -->
+        <section id="view-editor" class="space-y-4 hidden">
+            <div class="flex items-center justify-between">
+                <div>
+                    <span id="editorModeBadge" class="text-[10px] font-bold uppercase tracking-wider text-indigo-500 block">Konten Baru</span>
+                    <h3 id="editorHeading" class="font-bold text-base">Tambah Nazam / Lirik</h3>
+                </div>
+                <button type="button" onclick="switchTab('manage')" class="neu-btn btn-action">
+                    <i class="fa-solid fa-arrow-left"></i>
+                    <span>Batal</span>
+                </button>
+            </div>
+
+            <form id="lyricEditorForm" onsubmit="saveLyricEntry(event)" class="neu-card p-5 space-y-4">
+                <input type="hidden" id="editLyricId" value="">
+
+                <div>
+                    <label class="text-xs font-semibold opacity-80 block mb-1.5">Judul Nazam / Lirik *</label>
+                    <input type="text" id="editTitle" required placeholder="Contoh: Saleum, Aneuk Jampok, Istighfar..." class="w-full h-11 px-3.5 neu-input rounded-xl text-sm font-medium">
+                </div>
+
+                <div>
+                    <label class="text-xs font-semibold opacity-80 block mb-1.5">Kategori *</label>
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                        <input type="text" id="editCategory" required list="categorySuggestions" value="Nazam Aceh" placeholder="Pilih atau ketik kategori baru..." class="w-full h-11 px-3.5 neu-input rounded-xl text-sm">
+                        <datalist id="categorySuggestions">
+                            <option value="Nazam Aceh"></option>
+                            <option value="Dikee Aceh"></option>
+                            <option value="Doa & Wirid"></option>
+                            <option value="Shalawat"></option>
+                            <option value="Lagu Aceh"></option>
+                        </datalist>
+                        <div class="flex items-center gap-1.5 overflow-x-auto">
+                            <button type="button" onclick="setQuickCategory('Nazam Aceh')" class="neu-btn h-9 px-3 rounded-xl text-[11px] font-semibold">Nazam</button>
+                            <button type="button" onclick="setQuickCategory('Dikee Aceh')" class="neu-btn h-9 px-3 rounded-xl text-[11px] font-semibold">Dikee</button>
+                            <button type="button" onclick="setQuickCategory('Doa & Wirid')" class="neu-btn h-9 px-3 rounded-xl text-[11px] font-semibold">Doa</button>
+                            <button type="button" onclick="setQuickCategory('Shalawat')" class="neu-btn h-9 px-3 rounded-xl text-[11px] font-semibold">Shalawat</button>
+                        </div>
+                    </div>
+                </div>
+
+                <div>
+                    <div class="flex items-center justify-between mb-1.5">
+                        <label class="text-xs font-semibold opacity-80">Isi Bait / Lirik (Latin maupun Arab) *</label>
+                        <div class="flex items-center gap-1.5">
+                            <button type="button" onclick="toggleEditorDirection()" id="editorDirBtn" class="neu-btn h-7 px-2.5 rounded-lg text-[11px] font-semibold" title="Ubah arah ketik editor">
+                                <i class="fa-solid fa-align-left"></i>
+                                <span>LTR</span>
+                            </button>
+                            <button type="button" onclick="cleanExtraBlankLines()" class="neu-btn h-7 px-2.5 rounded-lg text-[11px] font-semibold" title="Rapikan spasi kosong berlebih">
+                                <i class="fa-solid fa-wand-magic-sparkles"></i>
+                                <span>Rapikan</span>
+                            </button>
+                        </div>
+                    </div>
+                    <textarea id="editBody" required rows="11" oninput="updateLivePreview()" placeholder="Tulis bait demi bait di sini. Baris kosong memisahkan antar bait..." class="w-full p-3.5 neu-input rounded-xl text-sm leading-relaxed"></textarea>
+                    <p class="text-[11px] opacity-60 mt-1">Teks berhuruf Arab otomatis diratakan kanan (RTL) dan memakai font Amiri saat ditampilkan.</p>
+                </div>
+
+                <!-- LIVE PREVIEW -->
+                <div class="space-y-2">
+                    <div class="flex items-center justify-between">
+                        <span class="text-xs font-bold uppercase tracking-wider opacity-70">Pratinjau Tampilan Pembaca</span>
+                        <span id="previewLineCount" class="text-[11px] opacity-60">0 baris</span>
+                    </div>
+                    <div id="livePreviewBox" class="neu-inset p-3.5 max-h-64 overflow-y-auto grid grid-cols-1 md:grid-cols-2 gap-2 content-start">
+                        <p class="text-xs opacity-50 col-span-full text-center py-4">Pratinjau lirik akan muncul di sini...</p>
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-2 gap-3 pt-2">
+                    <button type="button" onclick="switchTab('manage')" class="neu-btn btn-action w-full">
+                        <i class="fa-solid fa-xmark"></i>
+                        <span>Batal</span>
+                    </button>
+                    <button type="submit" id="saveLyricBtn" class="neu-btn btn-action w-full text-indigo-500 font-bold">
+                        <i class="fa-solid fa-cloud-arrow-up"></i>
+                        <span>Simpan ke Server</span>
+                    </button>
+                </div>
+            </form>
+        </section>
+
+        <!-- VIEW: BACKUP & PENGATURAN -->
+        <section id="view-backup" class="space-y-4 hidden">
+            <div class="neu-card p-5 space-y-4">
+                <div>
+                    <span class="text-[10px] font-bold uppercase tracking-wider text-indigo-500">Cadangan & Migrasi</span>
+                    <h3 class="font-bold text-sm mt-0.5">Ekspor & Impor Database JSON</h3>
+                    <p class="text-xs opacity-70 mt-1" id="adminStorageInfo">Memuat informasi penyimpanan...</p>
+                </div>
+
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <button type="button" onclick="exportAdminBackup()" class="neu-btn btn-action w-full text-indigo-500">
+                        <i class="fa-solid fa-file-export"></i>
+                        <span>Ekspor Semua ke JSON</span>
+                    </button>
+                    <label class="neu-btn btn-action w-full cursor-pointer">
+                        <i class="fa-solid fa-file-import"></i>
+                        <span>Impor JSON ke Firestore</span>
+                        <input type="file" id="importJsonInput" accept=".json,application/json" onchange="handleImportJson(event)" class="hidden">
+                    </label>
+                </div>
+
+                <hr class="opacity-15">
+
+                <div class="space-y-3">
+                    <span class="text-xs font-bold uppercase tracking-wider opacity-70 block">Tampilan Portal</span>
+                    <div>
+                        <label class="text-xs font-semibold opacity-80 block mb-1.5">Mode Tema</label>
+                        <select id="settingThemeMode" onchange="applyThemeModeSetting()" class="w-full h-11 px-3 neu-input rounded-xl text-sm">
+                            <option value="system">Ikuti Tema HP (Otomatis)</option>
+                            <option value="manual">Manual (Tombol Atas)</option>
+                            <option value="auto">Otomatis Mengikuti Jam (18:00 - 06:00 Gelap)</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="text-xs font-semibold opacity-80 block mb-1.5">Lebar Layar Admin</label>
+                        <select id="settingLayoutWidth" onchange="applyLayoutWidthSetting()" class="w-full h-11 px-3 neu-input rounded-xl text-sm">
+                            <option value="max-w-4xl">Standar (Rapi di Tengah)</option>
+                            <option value="max-w-full">Lebar Penuh Layar</option>
+                        </select>
+                    </div>
+                </div>
+
+                <hr class="opacity-15">
+
+                <div class="flex items-center justify-between gap-3">
+                    <div class="min-w-0">
+                        <span class="text-xs font-bold block">Akun Admin Aktif</span>
+                        <span id="loggedAdminEmail" class="text-xs opacity-70 truncate block">-</span>
+                    </div>
+                    <button type="button" onclick="handleAdminLogout()" class="neu-btn btn-action text-red-500">
+                        <i class="fa-solid fa-right-from-bracket"></i>
+                        <span>Keluar</span>
+                    </button>
+                </div>
+            </div>
+        </section>
+
+    </div>
+
+    <!-- MODAL KONFIRMASI HAPUS -->
+    <div id="deleteConfirmModal" class="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm hidden flex items-center justify-center p-4">
+        <div class="neu-card w-full max-w-sm p-5 space-y-4 animate-slide-up">
+            <div class="flex items-center gap-3">
+                <div class="w-10 h-10 neu-inset rounded-xl flex items-center justify-center text-red-500 shrink-0">
+                    <i class="fa-solid fa-trash-can"></i>
+                </div>
+                <div class="min-w-0">
+                    <h3 class="font-bold text-sm">Hapus Nazam / Lirik?</h3>
+                    <p id="deleteTargetTitle" class="text-xs opacity-70 truncate mt-0.5"></p>
+                </div>
+            </div>
+            <p class="text-xs opacity-75 leading-relaxed">Data akan dihapus secara permanen dari server Firestore dan tidak dapat dikembalikan.</p>
+            <div class="grid grid-cols-2 gap-3 pt-1">
+                <button type="button" onclick="closeDeleteModal()" class="neu-btn btn-action w-full">Batal</button>
+                <button type="button" id="confirmDeleteBtn" onclick="executeDeleteLyric()" class="neu-btn btn-action w-full text-red-500 font-bold">Hapus Permanen</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- MODAL PRATINJAU BACA CEPAT -->
+    <div id="previewModal" class="fixed inset-0 z-50 bg-black/80 backdrop-blur-md hidden flex flex-col p-2 md:p-4">
+        <div class="neu-card w-full max-w-4xl h-full flex flex-col p-4 md:p-5 space-y-3 mx-auto overflow-hidden">
+            <div class="flex items-center justify-between gap-2 border-b pb-3 border-black/10 dark:border-white/10 shrink-0">
+                <div class="min-w-0">
+                    <span id="previewCatBadge" class="text-[10px] font-bold uppercase tracking-wider opacity-60 block"></span>
+                    <h2 id="previewTitle" class="text-base md:text-lg font-bold truncate"></h2>
+                </div>
+                <div class="flex items-center gap-2 shrink-0">
+                    <button type="button" id="previewEditBtn" class="neu-btn btn-action text-indigo-500">
+                        <i class="fa-solid fa-pen-to-square"></i>
+                        <span>Edit</span>
+                    </button>
+                    <button type="button" onclick="closePreviewModal()" class="neu-btn btn-icon" title="Tutup">
+                        <i class="fa-solid fa-xmark"></i>
+                    </button>
+                </div>
+            </div>
+            <div id="previewBodyContent" class="flex-1 overflow-y-auto neu-inset p-3 md:p-6 grid grid-cols-1 md:grid-cols-2 gap-2 content-start"></div>
+        </div>
+    </div>
+
+    <div id="toastMsg" class="fixed bottom-6 left-1/2 -translate-x-1/2 z-50 px-4 py-2.5 neu-card text-xs font-semibold hidden shadow-xl"></div>
+
+    <script>
+        /* ===== PWA INSTALL ===== */
+        let deferredInstallPrompt = null;
+        const isStandalone = () => (window.matchMedia && matchMedia("(display-mode: standalone)").matches) || window.navigator.standalone === true;
+        const isIOS = /iphone|ipad|ipod/i.test(navigator.userAgent);
+
+        function updateInstallButtons() {
+            const show = !isStandalone();
+            document.querySelectorAll(".btn-install").forEach(b => {
+                b.style.display = show ? "" : "none";
+            });
+        }
+
+        window.addEventListener("beforeinstallprompt", (e) => {
+            e.preventDefault();
+            deferredInstallPrompt = e;
+            updateInstallButtons();
+        });
+
+        window.addEventListener("appinstalled", () => {
+            deferredInstallPrompt = null;
+            showToast("PWA Admin berhasil dipasang!");
+            updateInstallButtons();
+        });
+
+        async function installWebApp() {
+            if (deferredInstallPrompt) {
+                deferredInstallPrompt.prompt();
+                await deferredInstallPrompt.userChoice;
+                deferredInstallPrompt = null;
+                updateInstallButtons();
+                return;
+            }
+            showToast(isIOS ? "Ketuk ikon Bagikan, lalu 'Tambah ke Layar Utama'" : "Buka menu titik tiga browser, lalu pilih 'Instal aplikasi'");
+        }
+
+        /* ===== TEMA: IKUTI TEMA HP ===== */
+        const systemDarkQuery = window.matchMedia ? window.matchMedia("(prefers-color-scheme: dark)") : null;
+        function systemIsDark() { return !!(systemDarkQuery && systemDarkQuery.matches); }
+        function getThemeMode() {
+            try { return localStorage.getItem("lyric_theme_mode") || "system"; } catch (e) { return "system"; }
+        }
+
+        function applyThemeState(isDark) {
+            const bgColor = isDark ? "#181c24" : "#e4e7eb";
+            const mode = isDark ? "dark" : "light";
+
+            document.documentElement.setAttribute("data-theme", mode);
+            document.documentElement.classList.toggle("dark-theme", isDark);
+            document.documentElement.style.colorScheme = mode;
+            document.documentElement.style.backgroundColor = bgColor;
+
+            if (document.body) {
+                document.body.classList.toggle("dark-theme", isDark);
+                document.body.style.backgroundColor = bgColor;
+            }
+
+            ["themeIcon", "loginThemeIcon"].forEach(id => {
+                const icon = document.getElementById(id);
+                if (icon) icon.className = isDark ? "fa-solid fa-sun" : "fa-solid fa-moon";
+            });
+
+            document.querySelectorAll('meta[name="theme-color"]').forEach(m => m.remove());
+            const mt = document.createElement("meta");
+            mt.id = "metaThemeColor";
+            mt.name = "theme-color";
+            mt.content = bgColor;
+            document.head.appendChild(mt);
+        }
+
+        function resolveAndApplyTheme() {
+            const mode = getThemeMode();
+            if (mode === "system") {
+                applyThemeState(systemIsDark());
+            } else if (mode === "auto") {
+                const hour = new Date().getHours();
+                applyThemeState(hour < 6 || hour >= 18);
+            } else {
+                let manualTheme = "light";
+                try { manualTheme = localStorage.getItem("lyric_theme_manual") || "light"; } catch (e) {}
+                applyThemeState(manualTheme === "dark");
+            }
+        }
+
+        if (systemDarkQuery) {
+            const onSysChange = () => { if (getThemeMode() === "system") resolveAndApplyTheme(); };
+            if (systemDarkQuery.addEventListener) systemDarkQuery.addEventListener("change", onSysChange);
+            else if (systemDarkQuery.addListener) systemDarkQuery.addListener(onSysChange);
+        }
+        document.addEventListener("visibilitychange", () => { if (!document.hidden) resolveAndApplyTheme(); });
+        window.addEventListener("pageshow", resolveAndApplyTheme);
+
+        function toggleThemeMode() {
+            const isDark = !document.documentElement.classList.contains("dark-theme");
+            applyThemeState(isDark);
+            if (getThemeMode() === "manual") {
+                try { localStorage.setItem("lyric_theme_manual", isDark ? "dark" : "light"); } catch (e) {}
+            } else {
+                showToast("Tema diganti sementara. Kembali otomatis saat tema HP berubah.");
+            }
+        }
+
+        function applyThemeModeSetting() {
+            const mode = document.getElementById("settingThemeMode").value;
+            try { localStorage.setItem("lyric_theme_mode", mode); } catch (e) {}
+            resolveAndApplyTheme();
+        }
+
+        function applyLayoutWidthSetting() {
+            const widthClass = document.getElementById("settingLayoutWidth").value;
+            const mainApp = document.getElementById("mainApp");
+            mainApp.classList.remove("max-w-4xl", "max-w-full");
+            mainApp.classList.add(widthClass);
+            try { localStorage.setItem("lyric_layout_width", widthClass); } catch (e) {}
+        }
+
+        /* ===== FIREBASE & ADMIN AUTH ===== */
+        const firebaseConfig = {
+            apiKey: "AIzaSyAIvp14vsrVMtRi3B24csBWCeJA3rNBE3o",
+            authDomain: "lirik-4db2a.firebaseapp.com",
+            projectId: "lirik-4db2a",
+            storageBucket: "lirik-4db2a.firebasestorage.app",
+            messagingSenderId: "895769495326",
+            appId: "1:895769495326:android:3ca31e6d58e4b27bebeb0f"
+        };
+
+        const CACHE_KEY = 'nazam_offline_lyrics_v1';
+        const CACHE_TIME_KEY = 'nazam_offline_last_sync';
+
+        let db = null;
+        let auth = null;
+        let currentUser = null;
+        let lyricsData = [];
+        let activeCategory = 'Semua';
+        let pendingDeleteId = null;
+        let editorIsRTL = false;
+
+        function showToast(msg) {
+            const el = document.getElementById('toastMsg');
+            if (!el) return;
+            el.innerText = msg;
+            el.classList.remove('hidden');
+            clearTimeout(el._timer);
+            el._timer = setTimeout(() => el.classList.add('hidden'), 3000);
+        }
+
+        function escapeHTML(str) {
+            return String(str || '').replace(/[&<>"']/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m]));
+        }
+
+        function isArabicText(str) {
+            return /[\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF]/.test(str);
+        }
+
+        function setSyncStatus(state, text) {
+            const dot = document.getElementById('syncStatusDot');
+            const label = document.getElementById('syncStatusText');
+            if (!dot || !label) return;
+            dot.className = 'w-2 h-2 rounded-full inline-block shrink-0 ' + (
+                state === 'online' ? 'bg-emerald-500' :
+                state === 'syncing' ? 'bg-indigo-500 animate-pulse' : 'bg-amber-500'
+            );
+            label.innerText = text;
+        }
+
+        function initFirebaseAdmin() {
+            if (!window.firebaseModules) return;
+            const { initializeApp, getFirestore, getAuth, onAuthStateChanged } = window.firebaseModules;
+            const app = initializeApp(firebaseConfig);
+            db = getFirestore(app);
+            auth = getAuth(app);
+
+            onAuthStateChanged(auth, async (user) => {
+                currentUser = user;
+                if (user) {
+                    document.getElementById('adminLoginGate').classList.add('hidden');
+                    document.getElementById('mainApp').classList.remove('hidden');
+                    document.getElementById('loggedAdminEmail').innerText = user.email || 'Admin Terautentikasi';
+                    loadLocalCacheFirst();
+                    await syncFromCloud(false);
+                } else {
+                    document.getElementById('mainApp').classList.add('hidden');
+                    document.getElementById('adminLoginGate').classList.remove('hidden');
+                }
+            });
+        }
+
+        function togglePasswordVisibility() {
+            const input = document.getElementById('adminPassword');
+            const icon = document.getElementById('pwdEyeIcon');
+            if (input.type === 'password') {
+                input.type = 'text';
+                icon.className = 'fa-regular fa-eye-slash';
+            } else {
+                input.type = 'password';
+                icon.className = 'fa-regular fa-eye';
+            }
+        }
+
+        async function handleAdminLogin(e) {
+            e.preventDefault();
+            if (!auth) {
+                showToast('Layanan Firebase belum siap.');
+                return;
+            }
+            const email = document.getElementById('adminEmail').value.trim();
+            const password = document.getElementById('adminPassword').value;
+            const btn = document.getElementById('loginSubmitBtn');
+            const errBox = document.getElementById('loginStatusBox');
+
+            btn.disabled = true;
+            btn.innerHTML = `<i class="fa-solid fa-spinner fa-spin"></i><span>Memverifikasi...</span>`;
+            errBox.classList.add('hidden');
+
+            try {
+                const { signInWithEmailAndPassword } = window.firebaseModules;
+                await signInWithEmailAndPassword(auth, email, password);
+                showToast('Selamat datang di Portal Admin.');
+            } catch (err) {
+                errBox.innerText = 'Login gagal: Periksa email atau kata sandi admin Anda.';
+                errBox.classList.remove('hidden');
+            } finally {
+                btn.disabled = false;
+                btn.innerHTML = `<i class="fa-solid fa-right-to-bracket"></i><span>Masuk ke Portal Admin</span>`;
+            }
+        }
+
+        async function handleAdminLogout() {
+            if (!auth) return;
+            try {
+                const { signOut } = window.firebaseModules;
+                await signOut(auth);
+                showToast('Anda telah keluar dari Portal Admin.');
+            } catch (e) {
+                showToast('Gagal keluar sesi.');
+            }
+        }
+
+        /* ===== DATA SYNC & CACHE ===== */
+        function loadLocalCacheFirst() {
+            try {
+                const cached = localStorage.getItem(CACHE_KEY);
+                if (cached) {
+                    const parsed = JSON.parse(cached);
+                    if (Array.isArray(parsed)) lyricsData = parsed;
+                }
+            } catch (e) {}
+            renderAdminDashboard();
+        }
+
+        function saveToLocalCache() {
+            try {
+                localStorage.setItem(CACHE_KEY, JSON.stringify(lyricsData));
+                localStorage.setItem(CACHE_TIME_KEY, new Date().toLocaleString('id-ID'));
+            } catch (e) {}
+        }
+
+        async function syncFromCloud(manual = false) {
+            const syncIcon = document.getElementById('syncIcon');
+            if (syncIcon) syncIcon.classList.add('fa-spin');
+            setSyncStatus('syncing', 'Menyinkronkan Firestore...');
+
+            if (!navigator.onLine) {
+                if (syncIcon) syncIcon.classList.remove('fa-spin');
+                setSyncStatus('offline', `Offline (${lyricsData.length} judul tersimpan lokal)`);
+                if (manual) showToast('Perangkat sedang offline.');
+                return;
+            }
+
+            try {
+                const { collection, getDocs } = window.firebaseModules;
+                const snap = await getDocs(collection(db, "lyrics"));
+                const remoteList = [];
+                snap.forEach((docSnap) => {
+                    const d = docSnap.data();
+                    remoteList.push({
+                        id: docSnap.id,
+                        title: d.title || 'Tanpa Judul',
+                        category: d.category || 'Nazam Aceh',
+                        body: d.body || ''
+                    });
+                });
+                remoteList.sort((a, b) => a.title.localeCompare(b.title, 'id'));
+                lyricsData = remoteList;
+                saveToLocalCache();
+                setSyncStatus('online', `Terhubung Firestore (${lyricsData.length} judul)`);
+                if (manual) showToast('Data berhasil disinkronkan dari server.');
+            } catch (err) {
+                setSyncStatus('offline', `Gagal sinkronisasi (${lyricsData.length} judul lokal)`);
+                if (manual) showToast('Gagal memuat dari server Firestore.');
+            }
+
+            if (syncIcon) syncIcon.classList.remove('fa-spin');
+            renderAdminDashboard();
+        }
+
+        /* ===== RENDERING DASHBOARD ADMIN ===== */
+        function renderAdminDashboard() {
+            const total = lyricsData.length;
+            const cats = new Set(lyricsData.map(i => i.category || 'Nazam Aceh'));
+            const arabicItems = lyricsData.filter(i => isArabicText(i.body)).length;
+
+            document.getElementById('statTotalLyrics').innerText = total;
+            document.getElementById('statTotalCats').innerText = cats.size;
+            document.getElementById('statArabicCount').innerText = arabicItems;
+
+            const lastSync = localStorage.getItem(CACHE_TIME_KEY) || 'Belum pernah';
+            document.getElementById('adminStorageInfo').innerText = `Tersimpan ${total} judul di database (Sinkronisasi terakhir: ${lastSync})`;
+
+            renderCategoryBar(cats);
+            renderAdminList();
+        }
+
+        function renderCategoryBar(catsSet) {
+            const bar = document.getElementById('categoryFilterBar');
+            if (!bar) return;
+            const cats = ['Semua', ...catsSet];
+            bar.innerHTML = cats.map(cat => `
+                <button type="button" onclick="selectCategory('${cat.replace(/'/g, "\\'")}')" class="neu-btn h-9 px-3.5 rounded-xl text-xs font-semibold whitespace-nowrap ${activeCategory === cat ? 'active text-indigo-500' : 'opacity-80'}">
+                    ${escapeHTML(cat)}
+                </button>
+            `).join('');
+        }
+
+        function selectCategory(cat) {
+            activeCategory = cat;
+            renderAdminDashboard();
+        }
+
+        function clearAdminSearch() {
+            document.getElementById('adminSearchInput').value = '';
+            renderAdminList();
+        }
+
+        function renderAdminList() {
+            const listEl = document.getElementById('adminLyricsList');
+            const query = (document.getElementById('adminSearchInput').value || '').trim().toLowerCase();
+            document.getElementById('clearAdminSearchBtn').classList.toggle('hidden', !query);
+
+            let filtered = activeCategory === 'Semua'
+                ? lyricsData
+                : lyricsData.filter(i => (i.category || 'Nazam Aceh') === activeCategory);
+
+            if (query) {
+                filtered = filtered.filter(i =>
+                    i.title.toLowerCase().includes(query) ||
+                    (i.category || '').toLowerCase().includes(query) ||
+                    i.body.toLowerCase().includes(query)
+                );
+            }
+
+            document.getElementById('filteredCountLabel').innerText = `${filtered.length} Judul`;
+
+            if (filtered.length === 0) {
+                listEl.innerHTML = `<p class="text-xs opacity-60 text-center py-8">Tidak ada data nazam yang sesuai.</p>`;
+                return;
+            }
+
+            listEl.innerHTML = filtered.map(item => {
+                const safeId = escapeHTML(item.id);
+                const lines = String(item.body || '').split('\n').map(l => l.trim()).filter(Boolean).slice(0, 1).join(' • ');
+                const hasArabic = isArabicText(lines);
+                return `
+                    <div class="neu-card p-4 flex items-center justify-between gap-3">
+                        <div onclick="openPreviewModal('${safeId}')" class="min-w-0 flex-1 cursor-pointer">
+                            <div class="flex items-center gap-2">
+                                <h4 class="font-bold text-sm truncate">${escapeHTML(item.title)}</h4>
+                                <span class="text-[10px] px-2 py-0.5 neu-inset rounded-md opacity-70 shrink-0">${escapeHTML(item.category || 'Nazam Aceh')}</span>
+                            </div>
+                            <p class="text-xs opacity-65 mt-1 line-clamp-1 ${hasArabic ? 'font-amiri text-sm' : ''}">${escapeHTML(lines)}</p>
+                        </div>
+                        <div class="flex items-center gap-2 shrink-0">
+                            <button type="button" onclick="openEditEditor('${safeId}')" class="neu-btn w-9 h-9 rounded-xl text-xs text-indigo-500" title="Edit Nazam">
+                                <i class="fa-solid fa-pen-to-square"></i>
+                            </button>
+                            <button type="button" onclick="promptDeleteLyric('${safeId}')" class="neu-btn w-9 h-9 rounded-xl text-xs text-red-500" title="Hapus Nazam">
+                                <i class="fa-solid fa-trash-can"></i>
+                            </button>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        /* ===== NAVIGASI TAB ===== */
+        function switchTab(tab) {
+            ['manage', 'editor', 'backup'].forEach(t => {
+                document.getElementById(`view-${t}`).classList.add('hidden');
+                const nav = document.getElementById(`nav-${t}`);
+                if (nav) nav.classList.remove('active');
+            });
+            document.getElementById(`view-${tab}`).classList.remove('hidden');
+            const targetNav = document.getElementById(`nav-${tab}`);
+            if (targetNav) targetNav.classList.add('active');
+        }
+
+        /* ===== CRUD: TAMBAH & EDIT ===== */
+        function openCreateEditor() {
+            document.getElementById('editLyricId').value = '';
+            document.getElementById('editTitle').value = '';
+            document.getElementById('editCategory').value = 'Nazam Aceh';
+            document.getElementById('editBody').value = '';
+            document.getElementById('editorModeBadge').innerText = 'Konten Baru';
+            document.getElementById('editorHeading').innerText = 'Tambah Nazam / Lirik Baru';
+            updateLivePreview();
+            switchTab('editor');
+        }
+
+        function openEditEditor(id) {
+            const item = lyricsData.find(i => i.id === id);
+            if (!item) return;
+            document.getElementById('editLyricId').value = item.id;
+            document.getElementById('editTitle').value = item.title;
+            document.getElementById('editCategory').value = item.category || 'Nazam Aceh';
+            document.getElementById('editBody').value = item.body;
+            document.getElementById('editorModeBadge').innerText = 'Mode Sunting';
+            document.getElementById('editorHeading').innerText = `Edit: ${item.title}`;
+            updateLivePreview();
+            switchTab('editor');
+        }
+
+        function setQuickCategory(cat) {
+            document.getElementById('editCategory').value = cat;
+        }
+
+        function toggleEditorDirection() {
+            editorIsRTL = !editorIsRTL;
+            const area = document.getElementById('editBody');
+            const btn = document.getElementById('editorDirBtn');
+            if (editorIsRTL) {
+                area.setAttribute('dir', 'rtl');
+                area.classList.add('font-amiri', 'text-lg');
+                btn.innerHTML = `<i class="fa-solid fa-align-right"></i><span>RTL Arab</span>`;
+            } else {
+                area.removeAttribute('dir');
+                area.classList.remove('font-amiri', 'text-lg');
+                btn.innerHTML = `<i class="fa-solid fa-align-left"></i><span>LTR</span>`;
+            }
+        }
+
+        function cleanExtraBlankLines() {
+            const area = document.getElementById('editBody');
+            area.value = area.value
+                .split('\n')
+                .map(line => line.trim())
+                .join('\n')
+                .replace(/\n{3,}/g, '\n\n')
+                .trim();
+            updateLivePreview();
+            showToast('Baris dan spasi telah dirapikan.');
+        }
+
+        function buildFormattedPreviewHTML(bodyText) {
+            if (!bodyText || !bodyText.trim()) {
+                return `<p class="text-xs opacity-50 col-span-full text-center py-4">Pratinjau lirik akan muncul di sini...</p>`;
+            }
+            const lines = bodyText.split('\n');
+            return lines.map(line => {
+                if (!line.trim()) return `<div class="h-2 col-span-full"></div>`;
+                const arabic = isArabicText(line);
+                const layoutSpan = (arabic || line.length > 36) ? 'col-span-full' : 'col-span-1';
+                const alignClass = arabic ? 'text-right font-amiri text-xl' : 'text-left text-sm';
+                const dirAttr = arabic ? 'dir="rtl"' : '';
+                return `<div ${dirAttr} class="lyric-paragraph ${alignClass} ${layoutSpan} neu-in-emboss">${escapeHTML(line)}</div>`;
+            }).join('');
+        }
+
+        function updateLivePreview() {
+            const text = document.getElementById('editBody').value;
+            const nonEmptyLines = text.split('\n').filter(l => l.trim()).length;
+            document.getElementById('previewLineCount').innerText = `${nonEmptyLines} baris`;
+            document.getElementById('livePreviewBox').innerHTML = buildFormattedPreviewHTML(text);
+        }
+
+        async function saveLyricEntry(e) {
+            e.preventDefault();
+            if (!navigator.onLine) {
+                showToast('Harus terhubung ke internet untuk menyimpan ke Firestore.');
+                return;
+            }
+
+            const id = document.getElementById('editLyricId').value.trim();
+            const title = document.getElementById('editTitle').value.trim();
+            const category = document.getElementById('editCategory').value.trim() || 'Nazam Aceh';
+            const body = document.getElementById('editBody').value.trim();
+
+            if (!title || !body) {
+                showToast('Judul dan isi lirik wajib diisi.');
+                return;
+            }
+
+            const btn = document.getElementById('saveLyricBtn');
+            btn.disabled = true;
+            btn.innerHTML = `<i class="fa-solid fa-spinner fa-spin"></i><span>Menyimpan...</span>`;
+
+            try {
+                const { collection, addDoc, updateDoc, doc, serverTimestamp } = window.firebaseModules;
+                if (id) {
+                    await updateDoc(doc(db, "lyrics", id), {
+                        title,
+                        category,
+                        body,
+                        updatedAt: serverTimestamp()
+                    });
+                    showToast('Perubahan berhasil disimpan ke server.');
+                } else {
+                    await addDoc(collection(db, "lyrics"), {
+                        title,
+                        category,
+                        body,
+                        createdAt: serverTimestamp(),
+                        updatedAt: serverTimestamp()
+                    });
+                    showToast('Nazam baru berhasil diterbitkan.');
+                }
+                await syncFromCloud(false);
+                switchTab('manage');
+            } catch (err) {
+                showToast('Gagal menyimpan ke Firestore. Periksa hak akses admin.');
+            } finally {
+                btn.disabled = false;
+                btn.innerHTML = `<i class="fa-solid fa-cloud-arrow-up"></i><span>Simpan ke Server</span>`;
+            }
+        }
+
+        /* ===== CRUD: HAPUS ===== */
+        function promptDeleteLyric(id) {
+            const item = lyricsData.find(i => i.id === id);
+            if (!item) return;
+            pendingDeleteId = id;
+            document.getElementById('deleteTargetTitle').innerText = `"${item.title}" (${item.category || 'Nazam Aceh'})`;
+            document.getElementById('deleteConfirmModal').classList.remove('hidden');
+        }
+
+        function closeDeleteModal() {
+            pendingDeleteId = null;
+            document.getElementById('deleteConfirmModal').classList.add('hidden');
+        }
+
+        async function executeDeleteLyric() {
+            if (!pendingDeleteId) return;
+            if (!navigator.onLine) {
+                showToast('Perangkat offline. Tidak dapat menghapus data server.');
+                return;
+            }
+            const btn = document.getElementById('confirmDeleteBtn');
+            btn.disabled = true;
+            btn.innerText = 'Menghapus...';
+
+            try {
+                const { doc, deleteDoc } = window.firebaseModules;
+                await deleteDoc(doc(db, "lyrics", pendingDeleteId));
+                closeDeleteModal();
+                showToast('Data berhasil dihapus dari Firestore.');
+                await syncFromCloud(false);
+            } catch (err) {
+                showToast('Gagal menghapus data. Periksa aturan keamanan Firestore.');
+            } finally {
+                btn.disabled = false;
+                btn.innerText = 'Hapus Permanen';
+            }
+        }
+
+        /* ===== PRATINJAU MODAL ===== */
+        function openPreviewModal(id) {
+            const item = lyricsData.find(i => i.id === id);
+            if (!item) return;
+            document.getElementById('previewCatBadge').innerText = item.category || 'Nazam Aceh';
+            document.getElementById('previewTitle').innerText = item.title;
+            document.getElementById('previewBodyContent').innerHTML = buildFormattedPreviewHTML(item.body);
+            document.getElementById('previewEditBtn').onclick = () => {
+                closePreviewModal();
+                openEditEditor(id);
+            };
+            document.getElementById('previewModal').classList.remove('hidden');
+        }
+
+        function closePreviewModal() {
+            document.getElementById('previewModal').classList.add('hidden');
+        }
+
+        /* ===== EKSPOR & IMPOR JSON ===== */
+        function exportAdminBackup() {
+            const payload = lyricsData.map(({ title, category, body }) => ({ title, category, body }));
+            const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `backup-nazam-admin-${new Date().toISOString().slice(0,10)}.json`;
+            a.click();
+            URL.revokeObjectURL(url);
+            showToast('Backup JSON berhasil diunduh.');
+        }
+
+        async function handleImportJson(e) {
+            const file = e.target.files[0];
+            e.target.value = '';
+            if (!file) return;
+            if (!navigator.onLine) {
+                showToast('Harus online untuk mengimpor data ke Firestore.');
+                return;
+            }
+
+            try {
+                const raw = await file.text();
+                const items = JSON.parse(raw);
+                if (!Array.isArray(items) || items.length === 0) {
+                    showToast('Format file JSON tidak valid atau kosong.');
+                    return;
+                }
+
+                const existingTitles = new Set(lyricsData.map(i => i.title.trim().toLowerCase()));
+                const { collection, addDoc, serverTimestamp } = window.firebaseModules;
+                let addedCount = 0;
+
+                showToast('Mengimpor data ke server...');
+                for (const item of items) {
+                    const title = String(item.title || '').trim();
+                    const body = String(item.body || '').trim();
+                    const category = String(item.category || 'Nazam Aceh').trim();
+                    if (!title || !body || existingTitles.has(title.toLowerCase())) continue;
+
+                    await addDoc(collection(db, "lyrics"), {
+                        title,
+                        category,
+                        body,
+                        createdAt: serverTimestamp(),
+                        updatedAt: serverTimestamp()
+                    });
+                    existingTitles.add(title.toLowerCase());
+                    addedCount++;
+                }
+
+                await syncFromCloud(false);
+                showToast(addedCount > 0 ? `Berhasil mengimpor ${addedCount} judul baru.` : 'Semua judul di file sudah ada di database.');
+            } catch (err) {
+                showToast('Gagal membaca atau mengimpor file JSON.');
+            }
+        }
+
+        /* ===== INISIALISASI ===== */
+        window.addEventListener('DOMContentLoaded', () => {
+            updateInstallButtons();
+            resolveAndApplyTheme();
+
+            const savedThemeMode = localStorage.getItem('lyric_theme_mode') || 'system';
+            const savedLayoutWidth = localStorage.getItem('lyric_layout_width') || 'max-w-4xl';
+            document.getElementById('settingThemeMode').value = savedThemeMode;
+            document.getElementById('settingLayoutWidth').value = savedLayoutWidth;
+
+            const mainApp = document.getElementById('mainApp');
+            mainApp.classList.remove('max-w-4xl', 'max-w-full');
+            mainApp.classList.add(savedLayoutWidth);
+
+            if (window.firebaseModules) {
+                initFirebaseAdmin();
+            } else {
+                window.addEventListener('firebase-ready', initFirebaseAdmin, { once: true });
+            }
+        });
+    </script>
+</body>
+</html>
