@@ -12,7 +12,7 @@
     <meta name="apple-mobile-web-app-title" content="Admin Nazam">
     <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
     <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
-    <link rel="manifest" href="manifest.json">
+    <link id="dynamicManifestLink" rel="manifest" href="manifest.json">
     <script>
     (function () {
       var LIGHT_BG = "#e4e7eb";
@@ -58,9 +58,83 @@
       var metaEl = document.getElementById("metaThemeColor");
       if (metaEl) metaEl.setAttribute("content", initBg);
 
-      if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost")) {
+      // Generator Ikon SVG Data URI untuk Manifest Mandiri
+      function buildIconDataUri(bg) {
+        var svg = '<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">' +
+          '<rect width="512" height="512" rx="112" fill="' + bg + '"/>' +
+          '<path d="M256 112L144 160v96c0 74 47.8 143.2 112 160 64.2-16.8 112-86 112-160v-96L256 112z" fill="none" stroke="#4f46e5" stroke-width="26" stroke-linejoin="round"/>' +
+          '<path d="M214 256l28 28 58-58" fill="none" stroke="#4f46e5" stroke-width="26" stroke-linecap="round" stroke-linejoin="round"/>' +
+          '</svg>';
+        return "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg);
+      }
+
+      // Manifest Dinamis Mandiri agar PWA Standalone jalan meski satu file HTML
+      window.__applyAdminManifest = function (isDark) {
+        try {
+          var bg = isDark ? DARK_BG : LIGHT_BG;
+          var iconUri = buildIconDataUri(bg);
+          var startUrl = location.href.split("#")[0];
+          var manifestObj = {
+            id: startUrl,
+            name: "Portal Admin Nazam Aceh",
+            short_name: "Admin Nazam",
+            description: "Portal Admin Offline-First Nazam & Lirik Aceh",
+            start_url: startUrl,
+            scope: "./",
+            display: "standalone",
+            orientation: "portrait",
+            background_color: bg,
+            theme_color: bg,
+            icons: [
+              { src: iconUri, sizes: "192x192", type: "image/svg+xml", purpose: "any maskable" },
+              { src: iconUri, sizes: "512x512", type: "image/svg+xml", purpose: "any maskable" }
+            ]
+          };
+          var blob = new Blob([JSON.stringify(manifestObj)], { type: "application/manifest+json" });
+          var blobUrl = URL.createObjectURL(blob);
+          var linkEl = document.getElementById("dynamicManifestLink");
+          if (linkEl) {
+            if (linkEl._prevBlob) URL.revokeObjectURL(linkEl._prevBlob);
+            linkEl._prevBlob = blobUrl;
+            linkEl.setAttribute("href", blobUrl);
+          }
+        } catch (e) {}
+      };
+      window.__applyAdminManifest(initDark);
+
+      // Service Worker Mandiri (sw.js jika ada, atau fallback inline Blob SW)
+      if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost" || location.hostname === "127.0.0.1")) {
         window.addEventListener("load", function () {
-          navigator.serviceWorker.register("sw.js").catch(function () {});
+          navigator.serviceWorker.register("sw.js").catch(function () {
+            var swCode = [
+              "const CACHE_NAME = 'nazam-admin-pwa-v1';",
+              "const CORE_ASSETS = [self.location.href.split('#')[0]];",
+              "self.addEventListener('install', e => {",
+              "  e.waitUntil(caches.open(CACHE_NAME).then(c => c.addAll(CORE_ASSETS)).then(() => self.skipWaiting()));",
+              "});",
+              "self.addEventListener('activate', e => {",
+              "  e.waitUntil(caches.keys().then(keys => Promise.all(keys.filter(k => k !== CACHE_NAME).map(k => caches.delete(k)))).then(() => self.clients.claim()));",
+              "});",
+              "self.addEventListener('fetch', e => {",
+              "  if (e.request.method !== 'GET') return;",
+              "  e.respondWith(",
+              "    caches.match(e.request).then(cached => {",
+              "      const fetchPromise = fetch(e.request).then(res => {",
+              "        if (res && (res.status === 200 || res.type === 'opaque')) {",
+              "          const clone = res.clone();",
+              "          caches.open(CACHE_NAME).then(c => c.put(e.request, clone)).catch(() => {});",
+              "        }",
+              "        return res;",
+              "      }).catch(() => cached);",
+              "      return cached || fetchPromise;",
+              "    })",
+              "  );",
+              "});"
+            ].join("\n");
+            var swBlob = new Blob([swCode], { type: "application/javascript" });
+            var swUrl = URL.createObjectURL(swBlob);
+            navigator.serviceWorker.register(swUrl).catch(function () {});
+          });
         });
       }
     })();
@@ -176,27 +250,12 @@
             border-radius: 1rem;
         }
 
-        .neu-out-emboss {
-            background: var(--bg-main);
-            box-shadow: var(--shadow-dark), var(--shadow-light);
-            border-radius: 0.65rem;
-            padding: 0.5rem 0.75rem;
-            margin-bottom: 0.25rem;
-        }
-
         .neu-in-emboss {
             background: var(--bg-main);
             box-shadow: var(--inset-light);
             border-radius: 0.65rem;
             padding: 0.5rem 0.75rem;
             margin-bottom: 0.25rem;
-        }
-
-        .neu-none {
-            background: transparent;
-            box-shadow: none;
-            padding: 0.25rem 0.35rem;
-            margin-bottom: 0.2rem;
         }
 
         .font-lora { font-family: 'Lora', serif; }
@@ -220,22 +279,27 @@
 </head>
 <body class="min-h-screen pb-24">
 
-    <!-- LOGIN GATE ADMIN -->
+    <!-- LOGIN GATE ADMIN (MENDUKUNG SESI OFFLINE) -->
     <div id="adminLoginGate" class="min-h-screen flex items-center justify-center p-4">
         <div class="neu-card w-full max-w-md p-6 md:p-8 space-y-5 animate-slide-up">
             <div class="flex items-center justify-between">
                 <div class="w-12 h-12 neu-inset rounded-2xl flex items-center justify-center text-indigo-500 text-lg">
                     <i class="fa-solid fa-shield-halved"></i>
                 </div>
-                <button type="button" onclick="toggleThemeMode()" class="neu-btn btn-icon" title="Ganti Tema">
-                    <i id="loginThemeIcon" class="fa-solid fa-moon"></i>
-                </button>
+                <div class="flex items-center gap-2">
+                    <button type="button" onclick="installWebApp()" class="btn-install neu-btn btn-icon text-indigo-500" title="Pasang PWA">
+                        <i class="fa-solid fa-download"></i>
+                    </button>
+                    <button type="button" onclick="toggleThemeMode()" class="neu-btn btn-icon" title="Ganti Tema">
+                        <i id="loginThemeIcon" class="fa-solid fa-moon"></i>
+                    </button>
+                </div>
             </div>
 
             <div>
-                <span class="text-[10px] font-bold uppercase tracking-wider text-indigo-500">Panel Pengelola</span>
+                <span class="text-[10px] font-bold uppercase tracking-wider text-indigo-500">Panel Pengelola Offline-First</span>
                 <h1 class="text-xl font-bold mt-0.5">Portal Admin Nazam Aceh</h1>
-                <p class="text-xs opacity-70 mt-1">Masuk dengan akun Firebase Admin untuk mengelola lirik & nazam.</p>
+                <p class="text-xs opacity-70 mt-1">Masuk dengan akun Admin. Setelah sekali masuk, sesi tetap aktif saat offline.</p>
             </div>
 
             <form id="loginForm" onsubmit="handleAdminLogin(event)" class="space-y-4">
@@ -269,18 +333,18 @@
             <div class="min-w-0 pr-3">
                 <div class="flex items-center gap-2">
                     <h1 class="text-xl md:text-2xl font-bold tracking-tight truncate">Admin Nazam Aceh</h1>
-                    <span class="text-[10px] font-bold uppercase px-2 py-0.5 neu-inset rounded-md text-indigo-500 shrink-0">Admin</span>
+                    <span id="pendingSyncBadge" class="hidden text-[10px] font-bold px-2 py-0.5 rounded-md bg-amber-500/20 text-amber-600 dark:text-amber-400 shrink-0">0 Antrean</span>
                 </div>
                 <div class="flex items-center gap-2 mt-0.5">
                     <span id="syncStatusDot" class="w-2 h-2 rounded-full bg-amber-500 inline-block shrink-0"></span>
-                    <p class="text-xs opacity-70 truncate" id="syncStatusText">Menghubungkan...</p>
+                    <p class="text-xs opacity-70 truncate" id="syncStatusText">Memuat penyimpanan offline...</p>
                 </div>
             </div>
             <div class="flex items-center gap-2 shrink-0">
                 <button type="button" onclick="installWebApp()" class="btn-install neu-btn btn-icon text-indigo-500" title="Pasang PWA">
                     <i class="fa-solid fa-download"></i>
                 </button>
-                <button type="button" onclick="syncFromCloud(true)" class="neu-btn btn-icon" title="Sinkronkan Server">
+                <button type="button" onclick="triggerFullSync(true)" class="neu-btn btn-icon" title="Sinkronkan Antrean & Server">
                     <i id="syncIcon" class="fa-solid fa-rotate"></i>
                 </button>
                 <button type="button" onclick="toggleThemeMode()" class="neu-btn btn-icon" title="Ganti Tema">
@@ -291,6 +355,31 @@
                 </button>
             </div>
         </header>
+
+        <!-- BANNER PASANG PWA -->
+        <div id="installAppCard" onclick="installWebApp()" class="btn-install neu-card p-4 flex items-center justify-between gap-3 border-l-4 border-indigo-500 cursor-pointer">
+            <div class="min-w-0">
+                <span class="text-[10px] font-bold uppercase tracking-wider text-indigo-500">Progressive Web App</span>
+                <h3 class="font-bold text-sm mt-0.5 truncate">Pasang Portal Admin ke Layar Utama</h3>
+                <p class="text-[11px] opacity-60">Buka tanpa bilah browser, edit offline penuh, dan sinkron otomatis saat online</p>
+            </div>
+            <span class="neu-btn btn-action text-indigo-500 font-bold shrink-0 pointer-events-none">
+                <i class="fa-solid fa-mobile-screen-button"></i>
+                <span>Pasang</span>
+            </span>
+        </div>
+
+        <!-- BANNER ANTREAN OFFLINE -->
+        <div id="offlineQueueBanner" class="hidden neu-card p-3.5 border-l-4 border-amber-500 flex items-center justify-between gap-3">
+            <div class="min-w-0">
+                <span class="text-[10px] font-bold uppercase tracking-wider text-amber-500 block">Perubahan Belum Tersinkron</span>
+                <p id="offlineQueueSummary" class="text-xs font-medium mt-0.5 truncate">Ada perubahan lokal menunggu koneksi internet.</p>
+            </div>
+            <button type="button" onclick="triggerFullSync(true)" class="neu-btn btn-action text-amber-600 dark:text-amber-400 shrink-0">
+                <i class="fa-solid fa-cloud-arrow-up"></i>
+                <span>Kirim Sekarang</span>
+            </button>
+        </div>
 
         <!-- STATS RINGKAS -->
         <div class="grid grid-cols-3 gap-3">
@@ -303,8 +392,8 @@
                 <span id="statTotalCats" class="text-lg md:text-xl font-bold mt-0.5 block">0</span>
             </div>
             <div class="neu-card p-3.5 text-center">
-                <span class="text-[10px] font-bold uppercase tracking-wider opacity-60 block">Teks Arab</span>
-                <span id="statArabicCount" class="text-lg md:text-xl font-bold text-emerald-500 mt-0.5 block">0</span>
+                <span class="text-[10px] font-bold uppercase tracking-wider opacity-60 block">Antrean Sync</span>
+                <span id="statQueueCount" class="text-lg md:text-xl font-bold text-emerald-500 mt-0.5 block">0</span>
             </div>
         </div>
 
@@ -320,7 +409,7 @@
             </button>
             <button type="button" onclick="switchTab('backup')" id="nav-backup" class="neu-btn h-12 rounded-xl font-semibold text-xs flex-col !gap-1">
                 <i class="fa-solid fa-database text-sm"></i>
-                <span>Backup & Pengaturan</span>
+                <span>Sync & Backup</span>
             </button>
         </nav>
 
@@ -344,7 +433,7 @@
             <div id="adminLyricsList" class="space-y-3"></div>
         </section>
 
-        <!-- VIEW: EDITOR TAMBAH / EDIT -->
+        <!-- VIEW: EDITOR TAMBAH / EDIT (BISA SAAT OFFLINE) -->
         <section id="view-editor" class="space-y-4 hidden">
             <div class="flex items-center justify-between">
                 <div>
@@ -400,7 +489,7 @@
                         </div>
                     </div>
                     <textarea id="editBody" required rows="11" oninput="updateLivePreview()" placeholder="Tulis bait demi bait di sini. Baris kosong memisahkan antar bait..." class="w-full p-3.5 neu-input rounded-xl text-sm leading-relaxed"></textarea>
-                    <p class="text-[11px] opacity-60 mt-1">Teks berhuruf Arab otomatis diratakan kanan (RTL) dan memakai font Amiri saat ditampilkan.</p>
+                    <p class="text-[11px] opacity-60 mt-1">Tersimpan instan di perangkat. Jika sedang offline, akan dikirim otomatis ke server saat online kembali.</p>
                 </div>
 
                 <!-- LIVE PREVIEW -->
@@ -420,33 +509,43 @@
                         <span>Batal</span>
                     </button>
                     <button type="submit" id="saveLyricBtn" class="neu-btn btn-action w-full text-indigo-500 font-bold">
-                        <i class="fa-solid fa-cloud-arrow-up"></i>
-                        <span>Simpan ke Server</span>
+                        <i class="fa-solid fa-floppy-disk"></i>
+                        <span>Simpan Perubahan</span>
                     </button>
                 </div>
             </form>
         </section>
 
-        <!-- VIEW: BACKUP & PENGATURAN -->
+        <!-- VIEW: SYNC, BACKUP & PENGATURAN -->
         <section id="view-backup" class="space-y-4 hidden">
             <div class="neu-card p-5 space-y-4">
                 <div>
-                    <span class="text-[10px] font-bold uppercase tracking-wider text-indigo-500">Cadangan & Migrasi</span>
-                    <h3 class="font-bold text-sm mt-0.5">Ekspor & Impor Database JSON</h3>
+                    <span class="text-[10px] font-bold uppercase tracking-wider text-indigo-500">Penyimpanan Offline & Antrean Sync</span>
+                    <h3 class="font-bold text-sm mt-0.5">Status Database Lokal (IndexedDB)</h3>
                     <p class="text-xs opacity-70 mt-1" id="adminStorageInfo">Memuat informasi penyimpanan...</p>
                 </div>
 
+                <div id="queueListBox" class="neu-inset p-3.5 space-y-2">
+                    <span class="text-[11px] font-bold uppercase tracking-wider opacity-70 block">Daftar Antrean Sinkronisasi</span>
+                    <div id="queueItemsContainer" class="text-xs opacity-75">Tidak ada perubahan tertunda. Semua data sudah tersinkron.</div>
+                </div>
+
                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <button type="button" onclick="triggerFullSync(true)" class="neu-btn btn-action w-full text-emerald-600 dark:text-emerald-400">
+                        <i class="fa-solid fa-arrows-rotate"></i>
+                        <span>Sinkronkan Sekarang</span>
+                    </button>
                     <button type="button" onclick="exportAdminBackup()" class="neu-btn btn-action w-full text-indigo-500">
                         <i class="fa-solid fa-file-export"></i>
                         <span>Ekspor Semua ke JSON</span>
                     </button>
-                    <label class="neu-btn btn-action w-full cursor-pointer">
-                        <i class="fa-solid fa-file-import"></i>
-                        <span>Impor JSON ke Firestore</span>
-                        <input type="file" id="importJsonInput" accept=".json,application/json" onchange="handleImportJson(event)" class="hidden">
-                    </label>
                 </div>
+
+                <label class="neu-btn btn-action w-full cursor-pointer">
+                    <i class="fa-solid fa-file-import"></i>
+                    <span>Impor File JSON (Mendukung Offline)</span>
+                    <input type="file" id="importJsonInput" accept=".json,application/json" onchange="handleImportJson(event)" class="hidden">
+                </label>
 
                 <hr class="opacity-15">
 
@@ -498,10 +597,10 @@
                     <p id="deleteTargetTitle" class="text-xs opacity-70 truncate mt-0.5"></p>
                 </div>
             </div>
-            <p class="text-xs opacity-75 leading-relaxed">Data akan dihapus secara permanen dari server Firestore dan tidak dapat dikembalikan.</p>
+            <p class="text-xs opacity-75 leading-relaxed">Data akan dihapus dari perangkat. Jika offline, penghapusan akan disinkronkan ke server saat koneksi kembali online.</p>
             <div class="grid grid-cols-2 gap-3 pt-1">
                 <button type="button" onclick="closeDeleteModal()" class="neu-btn btn-action w-full">Batal</button>
-                <button type="button" id="confirmDeleteBtn" onclick="executeDeleteLyric()" class="neu-btn btn-action w-full text-red-500 font-bold">Hapus Permanen</button>
+                <button type="button" id="confirmDeleteBtn" onclick="executeDeleteLyric()" class="neu-btn btn-action w-full text-red-500 font-bold">Hapus</button>
             </div>
         </div>
     </div>
@@ -551,7 +650,7 @@
 
         window.addEventListener("appinstalled", () => {
             deferredInstallPrompt = null;
-            showToast("PWA Admin berhasil dipasang!");
+            showToast("PWA Portal Admin berhasil dipasang!");
             updateInstallButtons();
         });
 
@@ -598,6 +697,10 @@
             mt.name = "theme-color";
             mt.content = bgColor;
             document.head.appendChild(mt);
+
+            if (typeof window.__applyAdminManifest === "function") {
+                window.__applyAdminManifest(isDark);
+            }
         }
 
         function resolveAndApplyTheme() {
@@ -646,7 +749,169 @@
             try { localStorage.setItem("lyric_layout_width", widthClass); } catch (e) {}
         }
 
-        /* ===== FIREBASE & ADMIN AUTH ===== */
+        /* ===== INDEXEDDB OFFLINE ENGINE & ANTREAN SINKRONISASI ===== */
+        const IDB_NAME = 'nazam_admin_offline_db';
+        const IDB_VERSION = 1;
+        const STORE_LYRICS = 'lyrics';
+        const STORE_QUEUE = 'sync_queue';
+        const CACHE_KEY = 'nazam_offline_lyrics_v1';
+        const CACHE_TIME_KEY = 'nazam_offline_last_sync';
+        const ADMIN_SESSION_KEY = 'nazam_admin_cached_user';
+
+        let idbInstance = null;
+
+        function openOfflineDB() {
+            return new Promise((resolve, reject) => {
+                if (idbInstance) return resolve(idbInstance);
+                const req = indexedDB.open(IDB_NAME, IDB_VERSION);
+                req.onupgradeneeded = (e) => {
+                    const db = e.target.result;
+                    if (!db.objectStoreNames.contains(STORE_LYRICS)) {
+                        db.createObjectStore(STORE_LYRICS, { keyPath: 'id' });
+                    }
+                    if (!db.objectStoreNames.contains(STORE_QUEUE)) {
+                        db.createObjectStore(STORE_QUEUE, { keyPath: 'queueId', autoIncrement: true });
+                    }
+                };
+                req.onsuccess = (e) => {
+                    idbInstance = e.target.result;
+                    resolve(idbInstance);
+                };
+                req.onerror = (e) => reject(e.target.error);
+            });
+        }
+
+        async function idbGetAll(storeName) {
+            try {
+                const db = await openOfflineDB();
+                return await new Promise((resolve, reject) => {
+                    const tx = db.transaction(storeName, 'readonly');
+                    const req = tx.objectStore(storeName).getAll();
+                    req.onsuccess = () => resolve(req.result || []);
+                    req.onerror = () => reject(req.error);
+                });
+            } catch (e) {
+                if (storeName === STORE_LYRICS) {
+                    try { return JSON.parse(localStorage.getItem(CACHE_KEY) || '[]'); } catch (_) { return []; }
+                }
+                return [];
+            }
+        }
+
+        async function idbReplaceAllLyrics(list) {
+            try {
+                localStorage.setItem(CACHE_KEY, JSON.stringify(list));
+                localStorage.setItem(CACHE_TIME_KEY, new Date().toLocaleString('id-ID'));
+            } catch (e) {}
+            try {
+                const db = await openOfflineDB();
+                await new Promise((resolve, reject) => {
+                    const tx = db.transaction(STORE_LYRICS, 'readwrite');
+                    const store = tx.objectStore(STORE_LYRICS);
+                    store.clear();
+                    list.forEach(item => store.put(item));
+                    tx.oncomplete = () => resolve();
+                    tx.onerror = () => reject(tx.error);
+                });
+            } catch (e) {}
+        }
+
+        async function idbPutLyric(item) {
+            try {
+                const db = await openOfflineDB();
+                await new Promise((resolve, reject) => {
+                    const tx = db.transaction(STORE_LYRICS, 'readwrite');
+                    tx.objectStore(STORE_LYRICS).put(item);
+                    tx.oncomplete = () => resolve();
+                    tx.onerror = () => reject(tx.error);
+                });
+            } catch (e) {}
+            try { localStorage.setItem(CACHE_KEY, JSON.stringify(lyricsData)); } catch (e) {}
+        }
+
+        async function idbDeleteLyric(id) {
+            try {
+                const db = await openOfflineDB();
+                await new Promise((resolve, reject) => {
+                    const tx = db.transaction(STORE_LYRICS, 'readwrite');
+                    tx.objectStore(STORE_LYRICS).delete(id);
+                    tx.oncomplete = () => resolve();
+                    tx.onerror = () => reject(tx.error);
+                });
+            } catch (e) {}
+            try { localStorage.setItem(CACHE_KEY, JSON.stringify(lyricsData)); } catch (e) {}
+        }
+
+        async function enqueueSyncOperation(op) {
+            const db = await openOfflineDB();
+            const existingQueue = await idbGetAll(STORE_QUEUE);
+
+            await new Promise((resolve, reject) => {
+                const tx = db.transaction(STORE_QUEUE, 'readwrite');
+                const store = tx.objectStore(STORE_QUEUE);
+
+                // Gabungkan operasi berulang pada dokumen lokal yang sama agar ringkas
+                if (op.type === 'update' && op.docId.startsWith('local_')) {
+                    const createEntry = existingQueue.find(q => q.type === 'create' && q.docId === op.docId);
+                    if (createEntry) {
+                        createEntry.data = op.data;
+                        createEntry.timestamp = Date.now();
+                        store.put(createEntry);
+                        tx.oncomplete = () => resolve();
+                        tx.onerror = () => reject(tx.error);
+                        return;
+                    }
+                }
+
+                if (op.type === 'delete' && op.docId.startsWith('local_')) {
+                    existingQueue
+                        .filter(q => q.docId === op.docId)
+                        .forEach(q => store.delete(q.queueId));
+                    tx.oncomplete = () => resolve();
+                    tx.onerror = () => reject(tx.error);
+                    return;
+                }
+
+                if (op.type === 'update') {
+                    const prevUpdate = existingQueue.find(q => q.type === 'update' && q.docId === op.docId);
+                    if (prevUpdate) {
+                        prevUpdate.data = op.data;
+                        prevUpdate.timestamp = Date.now();
+                        store.put(prevUpdate);
+                        tx.oncomplete = () => resolve();
+                        tx.onerror = () => reject(tx.error);
+                        return;
+                    }
+                }
+
+                if (op.type === 'delete') {
+                    existingQueue
+                        .filter(q => q.docId === op.docId)
+                        .forEach(q => store.delete(q.queueId));
+                }
+
+                store.add({
+                    ...op,
+                    timestamp: Date.now()
+                });
+                tx.oncomplete = () => resolve();
+                tx.onerror = () => reject(tx.error);
+            });
+
+            await refreshQueueIndicators();
+        }
+
+        async function removeQueueItem(queueId) {
+            const db = await openOfflineDB();
+            await new Promise((resolve, reject) => {
+                const tx = db.transaction(STORE_QUEUE, 'readwrite');
+                tx.objectStore(STORE_QUEUE).delete(queueId);
+                tx.oncomplete = () => resolve();
+                tx.onerror = () => reject(tx.error);
+            });
+        }
+
+        /* ===== FIREBASE & ADMIN AUTH (OFFLINE-CAPABLE) ===== */
         const firebaseConfig = {
             apiKey: "AIzaSyAIvp14vsrVMtRi3B24csBWCeJA3rNBE3o",
             authDomain: "lirik-4db2a.firebaseapp.com",
@@ -656,16 +921,15 @@
             appId: "1:895769495326:android:3ca31e6d58e4b27bebeb0f"
         };
 
-        const CACHE_KEY = 'nazam_offline_lyrics_v1';
-        const CACHE_TIME_KEY = 'nazam_offline_last_sync';
-
         let db = null;
         let auth = null;
         let currentUser = null;
         let lyricsData = [];
+        let syncQueue = [];
         let activeCategory = 'Semua';
         let pendingDeleteId = null;
         let editorIsRTL = false;
+        let isSyncingNow = false;
 
         function showToast(msg) {
             const el = document.getElementById('toastMsg');
@@ -673,7 +937,7 @@
             el.innerText = msg;
             el.classList.remove('hidden');
             clearTimeout(el._timer);
-            el._timer = setTimeout(() => el.classList.add('hidden'), 3000);
+            el._timer = setTimeout(() => el.classList.add('hidden'), 3200);
         }
 
         function escapeHTML(str) {
@@ -695,6 +959,31 @@
             label.innerText = text;
         }
 
+        function unlockAdminWorkspace(emailLabel) {
+            document.getElementById('adminLoginGate').classList.add('hidden');
+            document.getElementById('mainApp').classList.remove('hidden');
+            document.getElementById('loggedAdminEmail').innerText = emailLabel || 'Admin Terautentikasi';
+        }
+
+        async function bootstrapOfflineSessionFirst() {
+            await openOfflineDB();
+            lyricsData = await idbGetAll(STORE_LYRICS);
+            lyricsData.sort((a, b) => a.title.localeCompare(b.title, 'id'));
+            await refreshQueueIndicators();
+
+            // Jika pernah login sebelumnya, langsung buka dasbor saat offline tanpa tertahan layar login
+            try {
+                const cachedUser = JSON.parse(localStorage.getItem(ADMIN_SESSION_KEY) || 'null');
+                if (cachedUser && cachedUser.email) {
+                    unlockAdminWorkspace(cachedUser.email);
+                    renderAdminDashboard();
+                    if (!navigator.onLine) {
+                        setSyncStatus('offline', `Mode Offline (${lyricsData.length} judul siap diedit)`);
+                    }
+                }
+            } catch (e) {}
+        }
+
         function initFirebaseAdmin() {
             if (!window.firebaseModules) return;
             const { initializeApp, getFirestore, getAuth, onAuthStateChanged } = window.firebaseModules;
@@ -705,12 +994,23 @@
             onAuthStateChanged(auth, async (user) => {
                 currentUser = user;
                 if (user) {
-                    document.getElementById('adminLoginGate').classList.add('hidden');
-                    document.getElementById('mainApp').classList.remove('hidden');
-                    document.getElementById('loggedAdminEmail').innerText = user.email || 'Admin Terautentikasi';
-                    loadLocalCacheFirst();
-                    await syncFromCloud(false);
+                    try {
+                        localStorage.setItem(ADMIN_SESSION_KEY, JSON.stringify({ uid: user.uid, email: user.email }));
+                    } catch (e) {}
+                    unlockAdminWorkspace(user.email);
+                    if (lyricsData.length === 0) {
+                        lyricsData = await idbGetAll(STORE_LYRICS);
+                    }
+                    renderAdminDashboard();
+                    await triggerFullSync(false);
                 } else {
+                    // Jika offline dan ada sesi lokal, tetap izinkan kerja offline; jika online dan benar-benar logout, tampilkan login
+                    const hasCachedSession = !!localStorage.getItem(ADMIN_SESSION_KEY);
+                    if (!navigator.onLine && hasCachedSession) {
+                        setSyncStatus('offline', `Mode Offline (${lyricsData.length} judul siap diedit)`);
+                        return;
+                    }
+                    try { localStorage.removeItem(ADMIN_SESSION_KEY); } catch (e) {}
                     document.getElementById('mainApp').classList.add('hidden');
                     document.getElementById('adminLoginGate').classList.remove('hidden');
                 }
@@ -731,6 +1031,12 @@
 
         async function handleAdminLogin(e) {
             e.preventDefault();
+            if (!navigator.onLine) {
+                const errBox = document.getElementById('loginStatusBox');
+                errBox.innerText = 'Login pertama kali memerlukan koneksi internet untuk verifikasi Firebase.';
+                errBox.classList.remove('hidden');
+                return;
+            }
             if (!auth) {
                 showToast('Layanan Firebase belum siap.');
                 return;
@@ -747,7 +1053,7 @@
             try {
                 const { signInWithEmailAndPassword } = window.firebaseModules;
                 await signInWithEmailAndPassword(auth, email, password);
-                showToast('Selamat datang di Portal Admin.');
+                showToast('Berhasil masuk. Data & sesi tersimpan offline.');
             } catch (err) {
                 errBox.innerText = 'Login gagal: Periksa email atau kata sandi admin Anda.';
                 errBox.classList.remove('hidden');
@@ -758,86 +1064,180 @@
         }
 
         async function handleAdminLogout() {
-            if (!auth) return;
-            try {
-                const { signOut } = window.firebaseModules;
-                await signOut(auth);
-                showToast('Anda telah keluar dari Portal Admin.');
-            } catch (e) {
-                showToast('Gagal keluar sesi.');
+            if (syncQueue.length > 0 && navigator.onLine) {
+                await processSyncQueue();
+            }
+            try { localStorage.removeItem(ADMIN_SESSION_KEY); } catch (e) {}
+            if (auth && navigator.onLine) {
+                try {
+                    const { signOut } = window.firebaseModules;
+                    await signOut(auth);
+                } catch (e) {}
+            }
+            document.getElementById('mainApp').classList.add('hidden');
+            document.getElementById('adminLoginGate').classList.remove('hidden');
+            showToast('Keluar dari Portal Admin.');
+        }
+
+        /* ===== SINKRONISASI DUA ARAH (ANTREAN LOKAL -> FIRESTORE -> PULL SERVER) ===== */
+        async function refreshQueueIndicators() {
+            syncQueue = await idbGetAll(STORE_QUEUE);
+            const count = syncQueue.length;
+
+            const badge = document.getElementById('pendingSyncBadge');
+            const banner = document.getElementById('offlineQueueBanner');
+            const statQ = document.getElementById('statQueueCount');
+            const container = document.getElementById('queueItemsContainer');
+
+            if (statQ) {
+                statQ.innerText = count;
+                statQ.className = `text-lg md:text-xl font-bold mt-0.5 block ${count > 0 ? 'text-amber-500' : 'text-emerald-500'}`;
+            }
+
+            if (count > 0) {
+                badge.innerText = `${count} Antrean`;
+                badge.classList.remove('hidden');
+                banner.classList.remove('hidden');
+                document.getElementById('offlineQueueSummary').innerText =
+                    `${count} perubahan lokal (${navigator.onLine ? 'siap dikirim' : 'menunggu internet'}).`;
+
+                container.innerHTML = syncQueue.map(q => {
+                    const actionLabel = q.type === 'create' ? 'Tambah Baru' : q.type === 'update' ? 'Edit Data' : 'Hapus Data';
+                    const badgeColor = q.type === 'delete' ? 'text-red-500' : 'text-indigo-500';
+                    return `<div class="flex items-center justify-between py-1 border-b border-black/5 dark:border-white/5 last:border-0">
+                        <span class="truncate pr-2 font-medium">${escapeHTML(q.title || q.docId)}</span>
+                        <span class="text-[10px] font-bold uppercase ${badgeColor} shrink-0">${actionLabel}</span>
+                    </div>`;
+                }).join('');
+            } else {
+                badge.classList.add('hidden');
+                banner.classList.add('hidden');
+                container.innerHTML = 'Tidak ada perubahan tertunda. Semua data sudah tersinkron.';
             }
         }
 
-        /* ===== DATA SYNC & CACHE ===== */
-        function loadLocalCacheFirst() {
-            try {
-                const cached = localStorage.getItem(CACHE_KEY);
-                if (cached) {
-                    const parsed = JSON.parse(cached);
-                    if (Array.isArray(parsed)) lyricsData = parsed;
+        async function processSyncQueue() {
+            if (!navigator.onLine || !db || !window.firebaseModules) return 0;
+            const queue = await idbGetAll(STORE_QUEUE);
+            if (queue.length === 0) return 0;
+
+            const { collection, addDoc, updateDoc, deleteDoc, doc, serverTimestamp } = window.firebaseModules;
+            let processed = 0;
+
+            for (const op of queue) {
+                try {
+                    if (op.type === 'create') {
+                        const docRef = await addDoc(collection(db, "lyrics"), {
+                            title: op.data.title,
+                            category: op.data.category,
+                            body: op.data.body,
+                            createdAt: serverTimestamp(),
+                            updatedAt: serverTimestamp()
+                        });
+                        // Ganti ID sementara lokal dengan ID asli Firestore
+                        const localIdx = lyricsData.findIndex(i => i.id === op.docId);
+                        if (localIdx !== -1) {
+                            await idbDeleteLyric(op.docId);
+                            lyricsData[localIdx].id = docRef.id;
+                            delete lyricsData[localIdx].pendingSync;
+                            await idbPutLyric(lyricsData[localIdx]);
+                        }
+                    } else if (op.type === 'update') {
+                        await updateDoc(doc(db, "lyrics", op.docId), {
+                            title: op.data.title,
+                            category: op.data.category,
+                            body: op.data.body,
+                            updatedAt: serverTimestamp()
+                        });
+                        const localIdx = lyricsData.findIndex(i => i.id === op.docId);
+                        if (localIdx !== -1) {
+                            delete lyricsData[localIdx].pendingSync;
+                            await idbPutLyric(lyricsData[localIdx]);
+                        }
+                    } else if (op.type === 'delete') {
+                        await deleteDoc(doc(db, "lyrics", op.docId));
+                    }
+
+                    await removeQueueItem(op.queueId);
+                    processed++;
+                } catch (err) {
+                    console.warn('Gagal menyinkronkan item antrean:', op, err);
                 }
-            } catch (e) {}
-            renderAdminDashboard();
+            }
+
+            await refreshQueueIndicators();
+            return processed;
         }
 
-        function saveToLocalCache() {
-            try {
-                localStorage.setItem(CACHE_KEY, JSON.stringify(lyricsData));
-                localStorage.setItem(CACHE_TIME_KEY, new Date().toLocaleString('id-ID'));
-            } catch (e) {}
-        }
-
-        async function syncFromCloud(manual = false) {
+        async function triggerFullSync(manual = false) {
+            if (isSyncingNow) return;
+            isSyncingNow = true;
             const syncIcon = document.getElementById('syncIcon');
             if (syncIcon) syncIcon.classList.add('fa-spin');
-            setSyncStatus('syncing', 'Menyinkronkan Firestore...');
 
             if (!navigator.onLine) {
                 if (syncIcon) syncIcon.classList.remove('fa-spin');
-                setSyncStatus('offline', `Offline (${lyricsData.length} judul tersimpan lokal)`);
-                if (manual) showToast('Perangkat sedang offline.');
+                isSyncingNow = false;
+                await refreshQueueIndicators();
+                setSyncStatus('offline', `Mode Offline (${lyricsData.length} judul • ${syncQueue.length} antrean)`);
+                if (manual) showToast('Perangkat offline. Perubahan disimpan lokal & akan otomatis dikirim saat online.');
                 return;
             }
 
-            try {
-                const { collection, getDocs } = window.firebaseModules;
-                const snap = await getDocs(collection(db, "lyrics"));
-                const remoteList = [];
-                snap.forEach((docSnap) => {
-                    const d = docSnap.data();
-                    remoteList.push({
-                        id: docSnap.id,
-                        title: d.title || 'Tanpa Judul',
-                        category: d.category || 'Nazam Aceh',
-                        body: d.body || ''
-                    });
-                });
-                remoteList.sort((a, b) => a.title.localeCompare(b.title, 'id'));
-                lyricsData = remoteList;
-                saveToLocalCache();
-                setSyncStatus('online', `Terhubung Firestore (${lyricsData.length} judul)`);
-                if (manual) showToast('Data berhasil disinkronkan dari server.');
-            } catch (err) {
-                setSyncStatus('offline', `Gagal sinkronisasi (${lyricsData.length} judul lokal)`);
-                if (manual) showToast('Gagal memuat dari server Firestore.');
-            }
+            setSyncStatus('syncing', 'Menyinkronkan data...');
 
-            if (syncIcon) syncIcon.classList.remove('fa-spin');
-            renderAdminDashboard();
+            try {
+                // 1. Kirim semua antrean perubahan offline ke Firestore terlebih dahulu
+                const pushedCount = await processSyncQueue();
+
+                // 2. Tarik daftar terbaru dari Firestore jika tidak ada antrean yang tertinggal
+                const remainingQueue = await idbGetAll(STORE_QUEUE);
+                if (remainingQueue.length === 0 && db && window.firebaseModules) {
+                    const { collection, getDocs } = window.firebaseModules;
+                    const snap = await getDocs(collection(db, "lyrics"));
+                    const remoteList = [];
+                    snap.forEach((docSnap) => {
+                        const d = docSnap.data();
+                        remoteList.push({
+                            id: docSnap.id,
+                            title: d.title || 'Tanpa Judul',
+                            category: d.category || 'Nazam Aceh',
+                            body: d.body || ''
+                        });
+                    });
+                    remoteList.sort((a, b) => a.title.localeCompare(b.title, 'id'));
+                    lyricsData = remoteList;
+                    await idbReplaceAllLyrics(lyricsData);
+                }
+
+                await refreshQueueIndicators();
+                setSyncStatus('online', `Online & Tersinkron (${lyricsData.length} judul)`);
+                if (manual || pushedCount > 0) {
+                    showToast(pushedCount > 0
+                        ? `${pushedCount} perubahan offline berhasil disinkronkan ke server!`
+                        : 'Semua data sudah sinkron dengan server.');
+                }
+            } catch (err) {
+                setSyncStatus('offline', `Offline Lokal (${lyricsData.length} judul)`);
+                if (manual) showToast('Gagal terhubung ke server, menggunakan database offline.');
+            } finally {
+                if (syncIcon) syncIcon.classList.remove('fa-spin');
+                isSyncingNow = false;
+                renderAdminDashboard();
+            }
         }
 
         /* ===== RENDERING DASHBOARD ADMIN ===== */
         function renderAdminDashboard() {
             const total = lyricsData.length;
             const cats = new Set(lyricsData.map(i => i.category || 'Nazam Aceh'));
-            const arabicItems = lyricsData.filter(i => isArabicText(i.body)).length;
 
             document.getElementById('statTotalLyrics').innerText = total;
             document.getElementById('statTotalCats').innerText = cats.size;
-            document.getElementById('statArabicCount').innerText = arabicItems;
 
             const lastSync = localStorage.getItem(CACHE_TIME_KEY) || 'Belum pernah';
-            document.getElementById('adminStorageInfo').innerText = `Tersimpan ${total} judul di database (Sinkronisasi terakhir: ${lastSync})`;
+            document.getElementById('adminStorageInfo').innerText =
+                `Tersimpan ${total} judul di IndexedDB lokal (Sinkronisasi terakhir: ${lastSync})`;
 
             renderCategoryBar(cats);
             renderAdminList();
@@ -892,12 +1292,16 @@
                 const safeId = escapeHTML(item.id);
                 const lines = String(item.body || '').split('\n').map(l => l.trim()).filter(Boolean).slice(0, 1).join(' • ');
                 const hasArabic = isArabicText(lines);
+                const pendingPill = item.pendingSync
+                    ? `<span class="text-[10px] px-2 py-0.5 rounded-md bg-amber-500/20 text-amber-600 dark:text-amber-400 font-semibold shrink-0"><i class="fa-solid fa-clock mr-1"></i>Lokal</span>`
+                    : '';
                 return `
                     <div class="neu-card p-4 flex items-center justify-between gap-3">
                         <div onclick="openPreviewModal('${safeId}')" class="min-w-0 flex-1 cursor-pointer">
-                            <div class="flex items-center gap-2">
+                            <div class="flex items-center gap-2 flex-wrap">
                                 <h4 class="font-bold text-sm truncate">${escapeHTML(item.title)}</h4>
                                 <span class="text-[10px] px-2 py-0.5 neu-inset rounded-md opacity-70 shrink-0">${escapeHTML(item.category || 'Nazam Aceh')}</span>
+                                ${pendingPill}
                             </div>
                             <p class="text-xs opacity-65 mt-1 line-clamp-1 ${hasArabic ? 'font-amiri text-sm' : ''}">${escapeHTML(lines)}</p>
                         </div>
@@ -926,7 +1330,7 @@
             if (targetNav) targetNav.classList.add('active');
         }
 
-        /* ===== CRUD: TAMBAH & EDIT ===== */
+        /* ===== CRUD OFFLINE-FIRST: TAMBAH & EDIT ===== */
         function openCreateEditor() {
             document.getElementById('editLyricId').value = '';
             document.getElementById('editTitle').value = '';
@@ -1006,11 +1410,6 @@
 
         async function saveLyricEntry(e) {
             e.preventDefault();
-            if (!navigator.onLine) {
-                showToast('Harus terhubung ke internet untuk menyimpan ke Firestore.');
-                return;
-            }
-
             const id = document.getElementById('editLyricId').value.trim();
             const title = document.getElementById('editTitle').value.trim();
             const category = document.getElementById('editCategory').value.trim() || 'Nazam Aceh';
@@ -1026,36 +1425,52 @@
             btn.innerHTML = `<i class="fa-solid fa-spinner fa-spin"></i><span>Menyimpan...</span>`;
 
             try {
-                const { collection, addDoc, updateDoc, doc, serverTimestamp } = window.firebaseModules;
                 if (id) {
-                    await updateDoc(doc(db, "lyrics", id), {
+                    // Perbarui langsung di database lokal terlebih dahulu
+                    const idx = lyricsData.findIndex(i => i.id === id);
+                    const updatedItem = { id, title, category, body, pendingSync: !navigator.onLine };
+                    if (idx !== -1) lyricsData[idx] = updatedItem;
+                    else lyricsData.push(updatedItem);
+
+                    lyricsData.sort((a, b) => a.title.localeCompare(b.title, 'id'));
+                    await idbPutLyric(updatedItem);
+                    await enqueueSyncOperation({
+                        type: 'update',
+                        docId: id,
                         title,
-                        category,
-                        body,
-                        updatedAt: serverTimestamp()
+                        data: { title, category, body }
                     });
-                    showToast('Perubahan berhasil disimpan ke server.');
                 } else {
-                    await addDoc(collection(db, "lyrics"), {
+                    const tempId = `local_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+                    const newItem = { id: tempId, title, category, body, pendingSync: !navigator.onLine };
+                    lyricsData.push(newItem);
+                    lyricsData.sort((a, b) => a.title.localeCompare(b.title, 'id'));
+                    await idbPutLyric(newItem);
+                    await enqueueSyncOperation({
+                        type: 'create',
+                        docId: tempId,
                         title,
-                        category,
-                        body,
-                        createdAt: serverTimestamp(),
-                        updatedAt: serverTimestamp()
+                        data: { title, category, body }
                     });
-                    showToast('Nazam baru berhasil diterbitkan.');
                 }
-                await syncFromCloud(false);
+
+                renderAdminDashboard();
                 switchTab('manage');
-            } catch (err) {
-                showToast('Gagal menyimpan ke Firestore. Periksa hak akses admin.');
+
+                if (navigator.onLine && db) {
+                    await triggerFullSync(false);
+                    showToast('Tersimpan dan tersinkron ke server Firestore.');
+                } else {
+                    setSyncStatus('offline', `Mode Offline (${lyricsData.length} judul • ${syncQueue.length} antrean)`);
+                    showToast('Tersimpan offline! Akan otomatis dikirim saat online.');
+                }
             } finally {
                 btn.disabled = false;
-                btn.innerHTML = `<i class="fa-solid fa-cloud-arrow-up"></i><span>Simpan ke Server</span>`;
+                btn.innerHTML = `<i class="fa-solid fa-floppy-disk"></i><span>Simpan Perubahan</span>`;
             }
         }
 
-        /* ===== CRUD: HAPUS ===== */
+        /* ===== CRUD OFFLINE-FIRST: HAPUS ===== */
         function promptDeleteLyric(id) {
             const item = lyricsData.find(i => i.id === id);
             if (!item) return;
@@ -1071,25 +1486,34 @@
 
         async function executeDeleteLyric() {
             if (!pendingDeleteId) return;
-            if (!navigator.onLine) {
-                showToast('Perangkat offline. Tidak dapat menghapus data server.');
-                return;
-            }
+            const targetId = pendingDeleteId;
+            const item = lyricsData.find(i => i.id === targetId);
             const btn = document.getElementById('confirmDeleteBtn');
             btn.disabled = true;
             btn.innerText = 'Menghapus...';
 
             try {
-                const { doc, deleteDoc } = window.firebaseModules;
-                await deleteDoc(doc(db, "lyrics", pendingDeleteId));
+                lyricsData = lyricsData.filter(i => i.id !== targetId);
+                await idbDeleteLyric(targetId);
+                await enqueueSyncOperation({
+                    type: 'delete',
+                    docId: targetId,
+                    title: item ? item.title : targetId
+                });
+
                 closeDeleteModal();
-                showToast('Data berhasil dihapus dari Firestore.');
-                await syncFromCloud(false);
-            } catch (err) {
-                showToast('Gagal menghapus data. Periksa aturan keamanan Firestore.');
+                renderAdminDashboard();
+
+                if (navigator.onLine && db) {
+                    await triggerFullSync(false);
+                    showToast('Data dihapus dan disinkronkan ke server.');
+                } else {
+                    setSyncStatus('offline', `Mode Offline (${lyricsData.length} judul • ${syncQueue.length} antrean)`);
+                    showToast('Dihapus secara offline. Server diperbarui saat online.');
+                }
             } finally {
                 btn.disabled = false;
-                btn.innerText = 'Hapus Permanen';
+                btn.innerText = 'Hapus';
             }
         }
 
@@ -1111,7 +1535,7 @@
             document.getElementById('previewModal').classList.add('hidden');
         }
 
-        /* ===== EKSPOR & IMPOR JSON ===== */
+        /* ===== EKSPOR & IMPOR JSON (MENDUKUNG OFFLINE) ===== */
         function exportAdminBackup() {
             const payload = lyricsData.map(({ title, category, body }) => ({ title, category, body }));
             const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
@@ -1128,10 +1552,6 @@
             const file = e.target.files[0];
             e.target.value = '';
             if (!file) return;
-            if (!navigator.onLine) {
-                showToast('Harus online untuk mengimpor data ke Firestore.');
-                return;
-            }
 
             try {
                 const raw = await file.text();
@@ -1142,36 +1562,47 @@
                 }
 
                 const existingTitles = new Set(lyricsData.map(i => i.title.trim().toLowerCase()));
-                const { collection, addDoc, serverTimestamp } = window.firebaseModules;
                 let addedCount = 0;
 
-                showToast('Mengimpor data ke server...');
                 for (const item of items) {
                     const title = String(item.title || '').trim();
                     const body = String(item.body || '').trim();
                     const category = String(item.category || 'Nazam Aceh').trim();
                     if (!title || !body || existingTitles.has(title.toLowerCase())) continue;
 
-                    await addDoc(collection(db, "lyrics"), {
+                    const tempId = `local_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+                    const newItem = { id: tempId, title, category, body, pendingSync: !navigator.onLine };
+                    lyricsData.push(newItem);
+                    await idbPutLyric(newItem);
+                    await enqueueSyncOperation({
+                        type: 'create',
+                        docId: tempId,
                         title,
-                        category,
-                        body,
-                        createdAt: serverTimestamp(),
-                        updatedAt: serverTimestamp()
+                        data: { title, category, body }
                     });
                     existingTitles.add(title.toLowerCase());
                     addedCount++;
                 }
 
-                await syncFromCloud(false);
-                showToast(addedCount > 0 ? `Berhasil mengimpor ${addedCount} judul baru.` : 'Semua judul di file sudah ada di database.');
+                lyricsData.sort((a, b) => a.title.localeCompare(b.title, 'id'));
+                renderAdminDashboard();
+
+                if (addedCount > 0 && navigator.onLine && db) {
+                    await triggerFullSync(false);
+                    showToast(`Berhasil mengimpor & menyinkronkan ${addedCount} judul baru.`);
+                } else if (addedCount > 0) {
+                    setSyncStatus('offline', `Mode Offline (${lyricsData.length} judul • ${syncQueue.length} antrean)`);
+                    showToast(`${addedCount} judul diimpor offline. Akan dikirim saat online.`);
+                } else {
+                    showToast('Semua judul di file sudah ada di database.');
+                }
             } catch (err) {
-                showToast('Gagal membaca atau mengimpor file JSON.');
+                showToast('Gagal membaca file JSON.');
             }
         }
 
         /* ===== INISIALISASI ===== */
-        window.addEventListener('DOMContentLoaded', () => {
+        window.addEventListener('DOMContentLoaded', async () => {
             updateInstallButtons();
             resolveAndApplyTheme();
 
@@ -1184,11 +1615,24 @@
             mainApp.classList.remove('max-w-4xl', 'max-w-full');
             mainApp.classList.add(savedLayoutWidth);
 
+            await bootstrapOfflineSessionFirst();
+
             if (window.firebaseModules) {
                 initFirebaseAdmin();
             } else {
                 window.addEventListener('firebase-ready', initFirebaseAdmin, { once: true });
             }
+
+            window.addEventListener('online', () => {
+                showToast('Koneksi internet kembali! Menyinkronkan perubahan...');
+                triggerFullSync(false);
+            });
+
+            window.addEventListener('offline', async () => {
+                await refreshQueueIndicators();
+                setSyncStatus('offline', `Mode Offline (${lyricsData.length} judul • ${syncQueue.length} antrean)`);
+                showToast('Mode offline aktif. Anda tetap bisa menambah & mengedit data.');
+            });
         });
     </script>
 </body>
